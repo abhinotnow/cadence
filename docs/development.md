@@ -11,7 +11,7 @@ The development server binds to the local network (`0.0.0.0`), so Safari on the 
 
 ## Native iOS
 
-Requirements: macOS, Xcode, and an Apple account available to Xcode for device signing. The project uses Capacitor 8 and Swift Package Manager.
+Requirements: macOS, Xcode 26 or newer, and an Apple account available to Xcode for device signing. Capacitor 8 targets iOS 15 or newer and uses Swift Package Manager. See the [current Capacitor iOS guide](https://capacitorjs.com/docs/ios) for platform changes.
 
 ```sh
 npm install
@@ -20,6 +20,12 @@ npm run ios:open
 ```
 
 In Xcode, select the `App` target, choose a signing team, connect an iPhone or select an available simulator, then Run. `npm run ios:run` is a CLI alternative when a destination is already configured. After changing web source, rerun `npm run ios:sync` before launching the native app. Keep `ios/App/App/public` generated; edit the shared React app in `src/`.
+
+To compile the iOS device target without signing or a connected phone, run:
+
+```sh
+xcodebuild -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS' -configuration Debug CODE_SIGNING_ALLOWED=NO build
+```
 
 ## Manual verification guide
 

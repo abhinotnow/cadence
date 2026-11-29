@@ -550,10 +550,10 @@ h3 { font-size: 15px; }
   .icon-button { width: 40px; height: 40px; }
   .date-actions .icon-button, .date-picker-label { width: 40px; height: 40px; }
   .date-actions .btn { min-height: 40px; }
-  .btn-xs { min-height: 36px; }
+  .btn-xs { min-height: 40px; }
   .area-actions .btn { min-height: 42px; }
   .habit-check { width: 26px; height: 26px; flex-basis: 26px; }
-  .day-view-switch .btn { min-height: 38px; padding-inline: 11px; }
+  .day-view-switch .btn { min-height: 40px; padding-inline: 11px; }
   h1 { font-size: 32px; }
   .today-heading { margin-bottom: 28px; }
   .day-summary { margin-top: 20px; font-size: 13px; }
