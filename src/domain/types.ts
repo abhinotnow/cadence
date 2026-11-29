@@ -3,6 +3,7 @@ export type AccentColor = 'orange' | 'blue' | 'lavender' | 'rose' | 'teal' | 'sa
 export type MotionPreference = 'off' | 'calm' | 'lively'
 export type TodayView = 'list' | 'cards' | 'deck'
 export type SplashPreference = 'off' | 'quick' | 'full'
+export type StylePack = 'pixel-cream' | 'pixel-charcoal' | 'terminal-blue' | 'midnight-arcade' | 'blueprint' | 'sticker-pop' | 'handheld-green'
 
 export type LocalReminder = {
   id: string
@@ -105,6 +106,7 @@ export type AppSettings = {
   id: 'app'
   theme: 'system' | 'light' | 'dark'
   accent: AccentColor
+  stylePack?: StylePack
   setupComplete: boolean
   motion: MotionPreference
   hapticsEnabled: boolean
@@ -135,6 +137,6 @@ export type AppData = {
 export type VaultSnapshot = Pick<AppData, 'areas' | 'habits' | 'logs' | 'tasks' | 'skips' | 'areaNotes'> & {
   vaultId: string
   exportedAt: number
-  settings: Pick<AppSettings, 'theme' | 'accent' | 'setupComplete'> & Partial<Pick<AppSettings, 'motion' | 'hapticsEnabled' | 'dayBoundaryHour' | 'notificationsEnabled' | 'reminders' | 'todayView' | 'demoMode' | 'celebrationsEnabled' | 'splashScreen' | 'noteSoundsEnabled' | 'restDayEnabled' | 'restDayWeekday' | 'weekStartsOn'>>
+  settings: Pick<AppSettings, 'theme' | 'accent' | 'setupComplete'> & Partial<Pick<AppSettings, 'stylePack' | 'motion' | 'hapticsEnabled' | 'dayBoundaryHour' | 'notificationsEnabled' | 'reminders' | 'todayView' | 'demoMode' | 'celebrationsEnabled' | 'splashScreen' | 'noteSoundsEnabled' | 'restDayEnabled' | 'restDayWeekday' | 'weekStartsOn'>>
   tombstones: SyncTombstone[]
 }
