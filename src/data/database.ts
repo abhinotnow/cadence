@@ -144,9 +144,33 @@ export async function loadAppData(): Promise<AppData> {
 
 export async function saveArea(area: Area): Promise<void> { await put('areas', { ...area, updatedAt: Date.now() }); notifyLocalDataChange() }
 export async function saveHabit(habit: Habit): Promise<void> { await put('habits', { ...habit, updatedAt: Date.now() }); notifyLocalDataChange() }
-export async function saveLog(log: HabitLog): Promise<void> { await put('logs', log); notifyLocalDataChange() }
-export async function saveTask(task: TrackingTask): Promise<void> { await put('tasks', { ...task, updatedAt: task.updatedAt ?? task.createdAt }); notifyLocalDataChange() }
-export async function saveHabitSkip(skip: HabitSkip): Promise<void> { await put('habitSkips', { ...skip, updatedAt: Date.now() + 2 }); notifyLocalDataChange() }
+export async function saveLog(log: HabitLog): Promise<void> {
+  const saved = { ...log, updatedAt: Math.max(log.updatedAt, Date.now() + 2) }
+  const db = await openDatabase()
+  const tx = db.transaction(['logs', 'syncTombstones'], 'readwrite')
+  tx.objectStore('logs').put(saved)
+  tx.objectStore('syncTombstones').delete(`logs:${log.habitId}:${log.date}`)
+  await transactionDone(tx)
+  notifyLocalDataChange()
+}
+export async function saveTask(task: TrackingTask): Promise<void> {
+  const saved = { ...task, updatedAt: Math.max(task.updatedAt ?? task.createdAt, Date.now() + 2) }
+  const db = await openDatabase()
+  const tx = db.transaction(['tasks', 'syncTombstones'], 'readwrite')
+  tx.objectStore('tasks').put(saved)
+  tx.objectStore('syncTombstones').delete(`tasks:${task.id}`)
+  await transactionDone(tx)
+  notifyLocalDataChange()
+}
+export async function saveHabitSkip(skip: HabitSkip): Promise<void> {
+  const saved = { ...skip, updatedAt: Math.max(skip.updatedAt, Date.now() + 2) }
+  const db = await openDatabase()
+  const tx = db.transaction(['habitSkips', 'syncTombstones'], 'readwrite')
+  tx.objectStore('habitSkips').put(saved)
+  tx.objectStore('syncTombstones').delete(`skips:${skip.habitId}:${skip.date}`)
+  await transactionDone(tx)
+  notifyLocalDataChange()
+}
 export async function saveAreaNote(note: AreaDayNote): Promise<void> { await put('areaNotes', { ...note, updatedAt: Date.now() }); notifyLocalDataChange() }
 export async function saveSettings(settings: AppSettings): Promise<void> { await put('settings', settings); notifyLocalDataChange() }
 export async function deleteLog(id: string): Promise<void> {

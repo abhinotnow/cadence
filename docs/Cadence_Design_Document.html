@@ -412,6 +412,7 @@ html[data-motion=calm] .wl.idle i{animation:none}
 <tr><td>Open a Metrics page</td><td>Instant</td><td>Stepped wave-in, 320 ms</td><td>Stepped wave-in, 320 ms</td><td>None</td></tr>
 <tr><td>Change day</td><td>Instant</td><td>Two-frame fade, 120 ms</td><td>Odometer digits, 200 ms</td><td>Selection tick</td></tr>
 <tr><td>Delete and undo</td><td>Instant</td><td>Collapse 200 ms, 5 s undo toast</td><td>Same</td><td>Warning</td></tr>
+<tr><td>Task and habit log changes</td><td>5 s undo toast</td><td>5 s undo toast</td><td>5 s undo toast</td><td>None</td></tr>
 <tr><td>Reorder</td><td>Instant</td><td>Lift 2px, neighbors hop</td><td>Same</td><td>Rigid on pickup, soft on drop</td></tr>
 </table></div>
 <pre>/* web: one switch drives every demo */
@@ -487,6 +488,7 @@ let level = userChoice ?? (rm ? .off : .calm)
 <tr><td>Empty area</td><td>An area with no tasks that day is skipped in List, Cards and Deck and never counts as finished. It stays in Settings, and adding a task brings it back.</td></tr>
 <tr><td>Changing day in Cards or Deck</td><td>Both views are recomputed from that day's tasks. Deck keeps its order for areas still unfinished and appends the rest in area order. Finished areas wait in that day's Done tray. Any in-flight pull-away is superseded by the re-render.</td></tr>
 <tr><td>Undo</td><td>The tray chip unticks the last task ticked in that area on that day and the area returns. Undo is per day, works on past days and never replays the completion animation.</td></tr>
+<tr><td>Task and log undo</td><td>The bottom-right toast offers Undo for task add, edit, completion, removal, and habit log add or removal. It remains available for five seconds and restores the exact previous record.</td></tr>
 <tr><td>Very long area</td><td>Card scrolls inside itself. List view just grows.</td></tr></table></div>
 </section>
 

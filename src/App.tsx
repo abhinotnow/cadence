@@ -7,7 +7,7 @@ import {
 import type { User } from '@supabase/supabase-js'
 import {
   completeSetup, deleteLog, deleteTask, exitDemoMode, loadAppData, newId, startDemoData,
-  deleteHabitSkip, saveArea, saveAreaNote, saveHabit, saveLog, saveSettings, saveTask,
+  deleteHabitSkip, saveArea, saveAreaNote, saveHabit, saveHabitSkip, saveLog, saveSettings, saveTask,
   applyVaultSnapshot, loadVaultSnapshot,
 } from './data/database'
 import { decryptVault, downloadVault, encryptVault } from './data/vault'
@@ -22,6 +22,7 @@ import { cancelLocalReminder, nativeNotificationsAvailable, provideHapticFeedbac
 type Page = 'today' | 'metrics' | 'manage'
 type ThemeChoice = AppSettings['theme']
 type TaskOptions = Pick<TrackingTask, 'time' | 'repeatRule'>
+type UndoToastAction = { successMessage: string; run: () => Promise<void> }
 const AREA_COLORS: AreaColor[] = ['blue', 'sage', 'sand', 'rose', 'violet', 'teal']
 const ACCENTS: { id: AccentColor; label: string }[] = [
   { id: 'orange', label: 'Orange' }, { id: 'blue', label: 'Cobalt' }, { id: 'teal', label: 'Mint' }, { id: 'lavender', label: 'Violet' }, { id: 'rose', label: 'Pink' }, { id: 'sand', label: 'Yellow' },
@@ -106,8 +107,8 @@ export default function App() {
   const [page, setPage] = useState<Page>('today')
   const [selectedDate, setSelectedDate] = useState(todayKey())
   const [error, setError] = useState('')
-  const [message, setMessage] = useState('')
-  const [undoTask, setUndoTask] = useState<TrackingTask | null>(null)
+  const [message, setMessageState] = useState('')
+  const [undoAction, setUndoAction] = useState<UndoToastAction | null>(null)
   const [user, setUser] = useState<User | null>(null)
   const [authReady, setAuthReady] = useState(!cloudSyncConfigured)
   const [syncing, setSyncing] = useState(false)
@@ -115,6 +116,44 @@ export default function App() {
   const [phonePreviewOpen, setPhonePreviewOpen] = useState(false)
   const syncQueue = useRef<Promise<void>>(Promise.resolve())
   const undoTimer = useRef<number | null>(null)
+  const undoActionRef = useRef<UndoToastAction | null>(null)
+  const clearUndoAction = () => {
+    if (undoTimer.current !== null) window.clearTimeout(undoTimer.current)
+    undoTimer.current = null
+    undoActionRef.current = null
+    setUndoAction(null)
+  }
+  const setMessage = (nextMessage: string) => {
+    clearUndoAction()
+    setMessageState(nextMessage)
+  }
+  const offerUndo = (nextMessage: string, action: UndoToastAction) => {
+    clearUndoAction()
+    undoActionRef.current = action
+    setUndoAction(action)
+    setMessageState(nextMessage)
+    undoTimer.current = window.setTimeout(() => {
+      if (undoActionRef.current === action) {
+        undoActionRef.current = null
+        setUndoAction(null)
+        setMessageState('')
+      }
+      undoTimer.current = null
+    }, 5000)
+  }
+  const performUndo = async () => {
+    const action = undoActionRef.current
+    if (!action) return
+    clearUndoAction()
+    setMessageState('Undoing…')
+    try {
+      await action.run()
+      setMessageState(action.successMessage)
+    } catch {
+      setMessageState('Undo failed. Please try again.')
+    }
+  }
+  useEffect(() => () => { if (undoTimer.current !== null) window.clearTimeout(undoTimer.current) }, [])
   useEffect(() => {
     const onShortcut = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey || event.target instanceof HTMLElement && event.target.closest('input,textarea,select,[contenteditable="true"]')) return
@@ -216,18 +255,31 @@ export default function App() {
     if (skip) await deleteHabitSkip(skip.id)
     await saveLog(log)
     giveHapticFeedback(data?.settings.hapticsEnabled ?? true)
-    setMessage(`${habit.name} logged`)
     await refresh()
+    offerUndo(`${habit.name} logged`, { successMessage: `${habit.name} log undone`, run: async () => {
+      if (previous) await saveLog(previous)
+      else await deleteLog(log.id)
+      if (skip) await saveHabitSkip(skip)
+      await refresh()
+    } })
   }
 
   const toggleCheck = async (habit: Habit, date = selectedDate) => {
     const existing = data?.logs.find((log) => log.habitId === habit.id && log.date === date)
-    if (existing) { await deleteLog(existing.id); setMessage(`${habit.name} log removed`); await refresh() }
+    if (existing) {
+      await deleteLog(existing.id)
+      await refresh()
+      offerUndo(`${habit.name} log removed`, { successMessage: `${habit.name} log restored`, run: async () => { await saveLog(existing); await refresh() } })
+    }
     else await persistLog(habit, true, '', date)
   }
 
   const createHabit = async (habit: Habit) => { await saveHabit(habit); await refresh(); return habit }
-  const restoreSkippedHabit = async (skip: HabitSkip) => { await deleteHabitSkip(skip.id); await refresh(); setMessage('Added back to today') }
+  const restoreSkippedHabit = async (skip: HabitSkip) => {
+    await deleteHabitSkip(skip.id)
+    await refresh()
+    offerUndo('Added back to today', { successMessage: 'Change undone', run: async () => { await saveHabitSkip(skip); await refresh() } })
+  }
   const createTask = async (areaId: string, title: string, date = selectedDate, habit?: Habit, options: TaskOptions = {}) => {
     const taskTitle = title.trim() || habit?.name || 'Task'
     const dates = [date]
@@ -238,9 +290,10 @@ export default function App() {
       if (matches) dates.push(next)
     }
     const createdAt = Date.now()
-    await Promise.all(dates.map((taskDate) => saveTask({ id: newId(), areaId, ...(habit ? { habitId: habit.id } : {}), date: taskDate, title: taskTitle, ...(options.time ? { time: options.time } : {}), ...(options.repeatRule ? { repeatRule: options.repeatRule } : {}), createdAt })))
-    setMessage(dates.length > 1 ? `${taskTitle} planned for ${dates.length} days` : `${taskTitle} added`)
+    const createdTasks = dates.map((taskDate) => ({ id: newId(), areaId, ...(habit ? { habitId: habit.id } : {}), date: taskDate, title: taskTitle, ...(options.time ? { time: options.time } : {}), ...(options.repeatRule ? { repeatRule: options.repeatRule } : {}), createdAt }))
+    await Promise.all(createdTasks.map((task) => saveTask(task)))
     await refresh()
+    offerUndo(dates.length > 1 ? `${taskTitle} planned for ${dates.length} days` : `${taskTitle} added`, { successMessage: `${taskTitle} removed`, run: async () => { await Promise.all(createdTasks.map((task) => deleteTask(task.id))); await refresh() } })
   }
   const completeTask = async (task: TrackingTask, value: true | number, note = '') => {
     const habit = task.habitId ? data?.habits.find((item) => item.id === task.habitId) : undefined
@@ -252,11 +305,13 @@ export default function App() {
     await saveTask({ ...task, completedAt: Date.now(), value, note, updatedAt: Date.now() })
     giveHapticFeedback(data?.settings.hapticsEnabled ?? true)
     await refresh()
+    offerUndo(`${task.title} completed`, { successMessage: `${task.title} completion undone`, run: async () => { await saveTask(task); await refresh() } })
   }
   const uncompleteTask = async (task: TrackingTask) => {
     const { completedAt: _completedAt, value: _value, note: _note, ...pending } = task
     await saveTask({ ...pending, updatedAt: Date.now() })
     await refresh()
+    offerUndo(`${task.title} marked incomplete`, { successMessage: `${task.title} completion restored`, run: async () => { await saveTask(task); await refresh() } })
   }
   const moveTask = async (task: TrackingTask, areaId: string, position: number) => {
     if (!data) return
@@ -314,11 +369,11 @@ export default function App() {
       <header className="topbar"><div className="mobile-brand"><CadenceMark />Cadence</div><span className="local-label"><span className="local-indicator" />Saved on this device</span><div className="topbar-actions">{import.meta.env.DEV && !new URLSearchParams(window.location.search).has('cadencePhonePreview') && <button className="btn btn-ghost btn-sm phone-preview-trigger" onClick={() => setPhonePreviewOpen(true)}><Smartphone size={16} />PHONE PREVIEW</button>}<button className="icon-button" aria-label="Open settings" onClick={() => navigateToPage('manage')}><Settings2 size={18} /></button></div></header>
       <main className="page-content">
         {data.settings.demoMode && <div className="demo-banner" role="status"><div><strong>Sample workspace</strong><span>These are example records. Starting your own vault clears this sample workspace.</span></div><button className="btn btn-ghost btn-sm" onClick={() => { if (window.confirm('Discard the sample workspace and start a blank personal vault?')) void exitDemoMode().then(refresh) }}>Start my vault</button></div>}
-        {page === 'today' && <TodayPage data={data} selectedDate={selectedDate} setSelectedDate={setSelectedDate} view={data.settings.todayView} onViewChange={(todayView) => void updateSettings({ todayView })} onOpenSettings={() => setPage('manage')} onLog={persistLog} onToggle={toggleCheck} onCreateHabit={createHabit} onCreateTask={createTask} onCompleteTask={completeTask} onUncompleteTask={uncompleteTask} onUpdateTask={async (task, patch) => { await saveTask({ ...task, ...patch, updatedAt: Date.now() }); await refresh() }} onMoveTask={moveTask} onRestoreSkip={restoreSkippedHabit} onDeleteTask={async (task) => { await deleteTask(task.id); setUndoTask(task); setMessage('Task deleted'); if (undoTimer.current) window.clearTimeout(undoTimer.current); undoTimer.current = window.setTimeout(() => { setUndoTask(null); setMessage('') }, 5000); await refresh() }} onSaveAreaNote={async (areaId, content) => { await saveAreaNote({ id: `${areaId}:${selectedDate}`, areaId, date: selectedDate, content }); await refresh() }} />}
+        {page === 'today' && <TodayPage data={data} selectedDate={selectedDate} setSelectedDate={setSelectedDate} view={data.settings.todayView} onViewChange={(todayView) => void updateSettings({ todayView })} onOpenSettings={() => setPage('manage')} onLog={persistLog} onToggle={toggleCheck} onCreateHabit={createHabit} onCreateTask={createTask} onCompleteTask={completeTask} onUncompleteTask={uncompleteTask} onUpdateTask={async (task, patch) => { await saveTask({ ...task, ...patch, updatedAt: Date.now() }); await refresh(); offerUndo(`${task.title} updated`, { successMessage: `${task.title} change undone`, run: async () => { await saveTask(task); await refresh() } }) }} onMoveTask={moveTask} onRestoreSkip={restoreSkippedHabit} onDeleteTask={async (task) => { await deleteTask(task.id); await refresh(); offerUndo('Task deleted', { successMessage: 'Task restored', run: async () => { await saveTask(task); await refresh() } }) }} onSaveAreaNote={async (areaId, content) => { await saveAreaNote({ id: `${areaId}:${selectedDate}`, areaId, date: selectedDate, content }); await refresh() }} />}
         {page === 'metrics' && <MetricsPage areas={activeAreas} habits={data.habits} logs={data.logs} tasks={data.tasks} dayBoundaryHour={data.settings.dayBoundaryHour} restDayEnabled={data.settings.restDayEnabled ?? false} restDayWeekday={data.settings.restDayWeekday ?? 0} weekStartsOn={data.settings.weekStartsOn ?? 1} onViewDate={(date) => { setSelectedDate(date); setPage('today') }} />}
         {page === 'manage' && <ManagePage data={data} onRefresh={refresh} onAddArea={addArea} onSettings={updateSettings} onMessage={setMessage} user={user} authReady={authReady} syncing={syncing} syncError={syncError} onMigrate={migrateLegacyAccount} />}
       </main>
-      {message && <div className="status-message" role="status"><span>{message}</span>{undoTask && <button className="undo-button" onClick={() => { if (undoTimer.current) window.clearTimeout(undoTimer.current); void saveTask({ ...undoTask, updatedAt: Date.now() }).then(refresh); setUndoTask(null); setMessage('Task restored') }}>UNDO</button>}<button aria-label="Dismiss" onClick={() => { if (undoTimer.current) window.clearTimeout(undoTimer.current); setUndoTask(null); setMessage('') }}><X size={14} /></button></div>}
+      {message && <div className="status-message" role="status"><span>{message}</span>{undoAction && <button type="button" className="undo-button" onClick={() => void performUndo()}>UNDO</button>}<button type="button" aria-label="Dismiss" onClick={() => setMessage('')}><X size={14} /></button></div>}
     </div>
     <nav className="mobile-dock dock dock-md" aria-label="Main navigation">{nav.map(({ id, label, icon: Icon }) => <button key={id} className={page === id ? 'dock-active' : ''} onClick={() => navigateToPage(id)} aria-current={page === id ? 'page' : undefined}><Icon size={19} /><span className="dock-label">{label}</span></button>)}</nav>
     {launchSplash && <LaunchSplash mode={launchSplash} onSkip={() => setLaunchSplash(null)} />}
