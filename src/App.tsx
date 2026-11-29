@@ -15,7 +15,7 @@ import { cloudSyncConfigured, supabase } from './data/supabase'
 import { migrateLegacyAccountData } from './data/sync'
 import { formatDate, shiftDate, todayKey } from './domain/dates'
 import { isHabitScheduledOn, weekStart, formatTarget } from './domain/habits'
-import { dateRange, valueLabel } from './domain/metrics'
+import { dateRange, summarizeHabit, valueLabel, type MetricPeriod } from './domain/metrics'
 import type { AccentColor, AppData, AppSettings, Area, AreaColor, Habit, HabitLog, HabitSchedule, HabitSkip, HabitTarget, LocalReminder, StylePack, TodayView, TrackingTask, VaultSnapshot } from './domain/types'
 import { cancelLocalReminder, nativeNotificationsAvailable, provideHapticFeedback, reconcileLocalReminders, scheduleLocalReminder } from './platform/capabilities'
 
@@ -287,7 +287,7 @@ export default function App() {
       <main className="page-content">
         {data.settings.demoMode && <div className="demo-banner" role="status"><div><strong>Sample workspace</strong><span>These are example records. Starting your own vault clears this sample workspace.</span></div><button className="btn btn-ghost btn-sm" onClick={() => { if (window.confirm('Discard the sample workspace and start a blank personal vault?')) void exitDemoMode().then(refresh) }}>Start my vault</button></div>}
         {page === 'today' && <TodayPage data={data} selectedDate={selectedDate} setSelectedDate={setSelectedDate} view={data.settings.todayView} onViewChange={(todayView) => void updateSettings({ todayView })} onOpenSettings={() => setPage('manage')} onLog={persistLog} onToggle={toggleCheck} onCreateHabit={createHabit} onCreateTask={createTask} onCompleteTask={completeTask} onUncompleteTask={uncompleteTask} onUpdateTask={async (task, patch) => { await saveTask({ ...task, ...patch, updatedAt: Date.now() }); await refresh() }} onMoveTask={moveTask} onRestoreSkip={restoreSkippedHabit} onDeleteTask={async (task) => { await deleteTask(task.id); setUndoTask(task); setMessage('Task deleted'); if (undoTimer.current) window.clearTimeout(undoTimer.current); undoTimer.current = window.setTimeout(() => { setUndoTask(null); setMessage('') }, 5000); await refresh() }} onSaveAreaNote={async (areaId, content) => { await saveAreaNote({ id: `${areaId}:${selectedDate}`, areaId, date: selectedDate, content }); await refresh() }} />}
-        {page === 'metrics' && <MetricsPage areas={activeAreas} habits={data.habits} logs={data.logs} tasks={data.tasks} dayBoundaryHour={data.settings.dayBoundaryHour} restDayEnabled={data.settings.restDayEnabled ?? false} restDayWeekday={data.settings.restDayWeekday ?? 0} weekStartsOn={data.settings.weekStartsOn ?? 1} motion={data.settings.motion} onViewDate={(date) => { setSelectedDate(date); setPage('today') }} />}
+        {page === 'metrics' && <MetricsPage areas={activeAreas} habits={data.habits} logs={data.logs} tasks={data.tasks} dayBoundaryHour={data.settings.dayBoundaryHour} restDayEnabled={data.settings.restDayEnabled ?? false} restDayWeekday={data.settings.restDayWeekday ?? 0} weekStartsOn={data.settings.weekStartsOn ?? 1} onViewDate={(date) => { setSelectedDate(date); setPage('today') }} />}
         {page === 'manage' && <ManagePage data={data} onRefresh={refresh} onAddArea={addArea} onSettings={updateSettings} onMessage={setMessage} user={user} authReady={authReady} syncing={syncing} syncError={syncError} onMigrate={migrateLegacyAccount} />}
       </main>
       {message && <div className="status-message" role="status"><span>{message}</span>{undoTask && <button className="undo-button" onClick={() => { if (undoTimer.current) window.clearTimeout(undoTimer.current); void saveTask({ ...undoTask, updatedAt: Date.now() }).then(refresh); setUndoTask(null); setMessage('Task restored') }}>UNDO</button>}<button aria-label="Dismiss" onClick={() => { if (undoTimer.current) window.clearTimeout(undoTimer.current); setUndoTask(null); setMessage('') }}><X size={14} /></button></div>}
@@ -486,7 +486,7 @@ function TodayPage({ data, selectedDate, setSelectedDate, view, onViewChange, on
   const swipeDeck = (delta: number) => {
     if (deckSwipe) return
     setDeckSwipe(delta < 0 ? 'left' : 'right')
-    window.setTimeout(() => { moveDeck(delta); setDeckSwipe(null) }, data.settings.motion === 'lively' ? 360 : 300)
+    window.setTimeout(() => { moveDeck(delta); setDeckSwipe(null) }, 280)
   }
   const onCarouselScroll = () => {
     const root = carouselRef.current
@@ -674,7 +674,7 @@ function AreaSection({ area, areas, allHabits, habits, dayLogs, selectedDate, ta
     if (areaEntryCount > 0 && areaDoneCount === areaEntryCount - 1) onAreaWillFinish?.(area.id)
     await onLog(habit, true, '', selectedDate)
   }
-  return <section data-area-id={area.id} className={`area-section area-${area.color} ${isCurrentCard ? 'is-current' : ''} ${isFinishing ? 'is-finishing' : ''} ${isFinished ? 'is-finished' : ''}`} onAnimationEnd={(event) => { if (event.animationName === 'area-pull-away' || event.animationName === 'carousel-card-exit' || isListView && event.animationName === 'area-finish-wave') onAreaFinishEnd?.(area.id) }} style={isDeck ? { zIndex: 5 - areaIndex } : undefined}
+  return <section data-area-id={area.id} className={`area-section area-${area.color} ${isCurrentCard ? 'is-current' : ''} ${isFinishing ? 'is-finishing' : ''} ${isFinishing && celebrations && motion === 'lively' && isToday ? 'has-finish-wave' : ''} ${isFinished ? 'is-finished' : ''}`} onAnimationEnd={(event) => { if (event.animationName === 'area-pull-away' || event.animationName === 'carousel-card-exit' || isListView && event.animationName === 'area-finish-wave') onAreaFinishEnd?.(area.id) }} style={isDeck ? { zIndex: 5 - areaIndex } : undefined}
     onDragOver={(event) => event.preventDefault()}
     onDrop={(event) => { event.preventDefault(); try { const task = JSON.parse(event.dataTransfer.getData('application/cadence-task')) as TrackingTask; if (task.date === selectedDate) void onMoveTask(task, area.id, areaTasks.length) } catch { return } }}>
     <div className="area-heading"><button className="area-disclosure" aria-expanded={!collapsed} onClick={() => { setCollapsed((value) => !value); setPanel(null) }}><IconMark color={area.color} /><h2>{area.name}</h2>{isFinishing && celebrations && motion === 'lively' && isToday && <span className="area-finish-wave" aria-hidden="true">{[8, 14, 18, 18, 14, 8].map((height, index) => <i key={index} style={{ '--bar-height': `${height}px`, '--bar-index': index } as CSSProperties} />)}</span>}<span className="area-count">{areaDoneCount}/{areaEntryCount}</span>{isFinished && <span className="area-done-mark">DONE</span>}<ChevronDown className={collapsed ? 'is-collapsed' : ''} size={16} /></button><div className="area-actions"><button className="btn btn-ghost btn-sm" onClick={() => setPanel(panel === 'log' ? null : 'log')}><Plus size={14} />Log</button><button className="btn btn-ghost btn-sm" onClick={() => setPanel(panel === 'task' ? null : 'task')}><ListTodo size={14} />Task</button></div></div>
@@ -843,141 +843,108 @@ function AreaNote({ areaId, initialValue, onSave }: { areaId: string; initialVal
   return <div className="area-note"><div className="area-note-head"><NotebookPen size={14} /><span>Area note</span><button onClick={() => { onSave(areaId, value); setOpen((state) => !state) }}>{open ? 'Save' : 'Add note'}</button></div>{open && <textarea className="textarea textarea-ghost" rows={2} value={value} onChange={(event) => setValue(event.target.value)} onBlur={() => onSave(areaId, value)} placeholder="Anything to remember about this area today?" />}</div>
 }
 
-function MetricsPage({ areas, habits, logs, tasks, dayBoundaryHour, restDayEnabled, restDayWeekday, weekStartsOn, motion, onViewDate }: { areas: Area[]; habits: Habit[]; logs: HabitLog[]; tasks: TrackingTask[]; dayBoundaryHour: number; restDayEnabled: boolean; restDayWeekday: number; weekStartsOn: number; motion: AppSettings['motion']; onViewDate: (date: string) => void }) {
-  const [range, setRange] = useState<7 | 28 | 90 | 365>(28)
-  const [scopeArea, setScopeArea] = useState<string | null>(null)
-  const [scopeHabit, setScopeHabit] = useState<string | null>(null)
-  const [scopeOpen, setScopeOpen] = useState(false)
-  const [page, setPage] = useState<'pulse' | 'pattern' | 'parts'>('pulse')
-  const [heatView, setHeatView] = useState<'grid' | 'wave'>('grid')
-  const [summaryMode, setSummaryMode] = useState<'day' | 'week' | 'month'>('day')
-  const [tables, setTables] = useState<Record<string, boolean>>({})
-  useEffect(() => { window.scrollTo({ top: 0, behavior: motion === 'off' ? 'instant' : 'auto' }) }, [page, motion])
+function MetricsPage({ areas, habits, logs, tasks, dayBoundaryHour, restDayEnabled, restDayWeekday, weekStartsOn, onViewDate }: { areas: Area[]; habits: Habit[]; logs: HabitLog[]; tasks: TrackingTask[]; dayBoundaryHour: number; restDayEnabled: boolean; restDayWeekday: number; weekStartsOn: number; onViewDate: (date: string) => void }) {
+  const [areaId, setAreaId] = useState(areas[0]?.id ?? '')
+  const [habitId, setHabitId] = useState<string | null>(null)
+  const [period, setPeriod] = useState<MetricPeriod>('month')
+  const [selectedDate, setSelectedDate] = useState<string | null>(null)
   const today = todayKey(dayBoundaryHour)
-  const start = shiftDate(today, -(range - 1))
-  const allHabits = habits.filter((habit) => areas.some((area) => area.id === habit.areaId) && (!habit.archivedAt || logs.some((log) => log.habitId === habit.id) || tasks.some((task) => task.habitId === habit.id)))
-  const scopedHabits = allHabits.filter((habit) => (!scopeArea || habit.areaId === scopeArea) && (!scopeHabit || habit.id === scopeHabit))
-  const activeHabit = allHabits.find((habit) => habit.id === scopeHabit)
-  const scopedArea = areas.find((area) => area.id === scopeArea)
-  const scopedName = activeHabit?.name ?? scopedArea?.name ?? 'Overall'
-  const rangeDates = dateRange(start, today)
-  const logMap = new Map<string, HabitLog>()
-  for (const log of logs) if (scopedHabits.some((habit) => habit.id === log.habitId)) logMap.set(`${log.habitId}:${log.date}`, log)
-  for (const task of tasks) if (task.completedAt && task.habitId && !logMap.has(`${task.habitId}:${task.date}`)) logMap.set(`${task.habitId}:${task.date}`, { id: `task:${task.id}`, habitId: task.habitId, areaId: task.areaId, date: task.date, value: task.value ?? true, note: task.note ?? '', createdAt: task.completedAt, updatedAt: task.updatedAt ?? task.completedAt })
-  const doneOn = (habit: Habit, date: string) => logMap.has(`${habit.id}:${date}`)
-  const scheduledOn = (habit: Habit, date: string) => date >= habit.startsOn && (!habit.archivedAt || date <= habit.archivedAt.slice(0, 10)) && habit.schedule.type !== 'weekly' && !(restDayEnabled && new Date(`${date}T12:00:00`).getDay() === restDayWeekday) && isHabitScheduledOn(habit, date)
-  const expected = (items: Habit[], dates: string[]) => items.reduce((sum, habit) => {
-    if (habit.schedule.type !== 'weekly') return sum + dates.filter((date) => scheduledOn(habit, date)).length
-    const eligibleDates = dates.filter((date) => date >= habit.startsOn && (!habit.archivedAt || date <= habit.archivedAt.slice(0, 10)))
-    return sum + (eligibleDates.length / 7) * habit.schedule.count
-  }, 0)
-  const doneCount = (items: Habit[], dates: string[]) => items.reduce((sum, habit) => {
-    if (habit.schedule.type !== 'weekly') return sum + dates.filter((date) => scheduledOn(habit, date) && doneOn(habit, date)).length
-    const weeklyQuota = habit.schedule.count
-    const weeks = new Map<string, string[]>()
-    for (const date of dates) { if (date < habit.startsOn || habit.archivedAt && date > habit.archivedAt.slice(0, 10) || restDayEnabled && new Date(`${date}T12:00:00`).getDay() === restDayWeekday) continue; const week = weekStart(date, weekStartsOn); weeks.set(week, [...(weeks.get(week) ?? []), date]) }
-    return sum + [...weeks.values()].reduce((count, days) => count + Math.min(weeklyQuota, days.filter((date) => doneOn(habit, date)).length), 0)
-  }, 0)
-  const totalExpected = expected(scopedHabits, rangeDates)
-  const totalDone = doneCount(scopedHabits, rangeDates)
-  const rhythm = totalExpected ? totalDone / totalExpected : null
-  const previousStart = shiftDate(start, -range)
-  const previousDates = dateRange(previousStart, shiftDate(start, -1))
-  const previousExpected = expected(scopedHabits, previousDates)
-  const previousRhythm = previousExpected ? doneCount(scopedHabits, previousDates) / previousExpected : null
-  const rhythmDelta = rhythm === null || previousRhythm === null ? null : Math.round((rhythm - previousRhythm) * 100)
-  const bucketCount = range === 7 ? 7 : range === 365 ? 12 : range === 28 ? 4 : 13
-  const buckets = Array.from({ length: bucketCount }, (_, index) => {
-    const a = Math.floor(index * rangeDates.length / bucketCount)
-    const b = Math.floor((index + 1) * rangeDates.length / bucketCount)
-    const dates = rangeDates.slice(a, Math.max(a + 1, b))
-    const e = expected(scopedHabits, dates)
-    const d = doneCount(scopedHabits, dates)
-    return { label: range === 7 ? formatDate(dates[0]!, { weekday: 'short' }) : range === 365 ? formatDate(dates[0]!, { month: 'short' }) : `W${index + 1}`, dates, rate: e ? d / e : null, done: d, expected: e }
-  })
-  const peakBuckets = new Set([...buckets].filter((bucket) => bucket.rate !== null).sort((a, b) => (b.rate ?? -1) - (a.rate ?? -1)).slice(0, 2).map((bucket) => bucket.label))
-  const trackedIds = new Set(allHabits.map((habit) => habit.id))
-  const firstActivity = [...logs.filter((item) => trackedIds.has(item.habitId)).map((item) => item.date), ...tasks.filter((item) => item.habitId && trackedIds.has(item.habitId)).map((item) => item.date), ...allHabits.map((item) => item.startsOn)].filter((date) => date <= today).sort()[0]
-  const dataDays = firstActivity ? Math.min(range, Math.max(1, rangeDates.length - Math.max(0, Math.floor((new Date(`${firstActivity}T12:00:00`).getTime() - new Date(`${start}T12:00:00`).getTime()) / 86400000)))) : 0
-  const insight = (() => {
-    if (rangeDates.length < 14 || dataDays < 14) return 'A little more history will make your first pattern useful.'
-    const weekdayRates = Array.from({ length: 7 }, (_, day) => {
-      const dates = rangeDates.filter((date) => new Date(`${date}T12:00:00`).getDay() === day)
-      const e = expected(scopedHabits, dates); return e ? doneCount(scopedHabits, dates) / e : null
-    }).filter((value): value is number => value !== null)
-    if (weekdayRates.length && Math.min(...weekdayRates) < Math.max(...weekdayRates) * .65) return 'Your rhythm is lighter on one weekday. Try moving one small habit to a time that already works.'
-    return rhythm !== null && rhythm >= .65 ? 'Your recent rhythm is holding steady. Keep the plan at a size that feels repeatable.' : 'A smaller plan may be easier to return to this week.'
+  const orderedAreas = [...areas].filter((area) => !area.archivedAt).sort((a, b) => a.position - b.position)
+  const activeArea = orderedAreas.find((area) => area.id === areaId) ?? orderedAreas[0]
+  const areaHabits = activeArea ? habits
+    .filter((habit) => habit.areaId === activeArea.id && (!habit.archivedAt || logs.some((log) => log.habitId === habit.id) || tasks.some((task) => task.habitId === habit.id)))
+    .sort((a, b) => a.position - b.position) : []
+  const activeHabit = areaHabits.find((habit) => habit.id === habitId)
+  const summaryTasks = tasks.filter((task) => !logs.some((log) => log.habitId === task.habitId && log.date === task.date))
+  const summaries = new Map(areaHabits.map((habit) => [habit.id, summarizeHabit(habit, logs, period, new Date(), summaryTasks, dayBoundaryHour, { restDayWeekday: restDayEnabled ? restDayWeekday : undefined, weekStartsOn })]))
+  const selectedSummary = activeHabit ? summaries.get(activeHabit.id) : undefined
+  const selectedRecords = selectedSummary ? [...selectedSummary.logs].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt) : []
+  const selectedDayRecords = selectedDate ? selectedRecords.filter((record) => record.date === selectedDate) : []
+  const selectedWasScheduled = activeHabit && selectedDate && activeHabit.schedule.type !== 'weekly' && activeHabit.schedule.type !== 'none'
+    ? selectedDate >= activeHabit.startsOn && (!activeHabit.archivedAt || selectedDate <= activeHabit.archivedAt.slice(0, 10)) && !(restDayEnabled && new Date(`${selectedDate}T12:00:00`).getDay() === restDayWeekday) && isHabitScheduledOn(activeHabit, selectedDate)
+    : false
+  const availableActivity = areaHabits.flatMap((habit) => [habit.startsOn, ...logs.filter((log) => log.habitId === habit.id).map((log) => log.date), ...tasks.filter((task) => task.habitId === habit.id).map((task) => task.date)]).filter((date) => date <= today).sort()[0]
+  const historyDays = availableActivity ? Math.min(7, Math.max(1, Math.floor((new Date(`${today}T12:00:00`).getTime() - new Date(`${availableActivity}T12:00:00`).getTime()) / 86400000) + 1)) : 0
+  const calendarDates = selectedSummary ? dateRange(selectedSummary.start, selectedSummary.end) : []
+  const calendarLead = calendarDates.length ? (new Date(`${calendarDates[0]}T12:00:00`).getDay() - weekStartsOn + 7) % 7 : 0
+  const calendarSlots: (string | null)[] = [...Array.from({ length: calendarLead }, () => null), ...calendarDates]
+  const calendarWeeks = Array.from({ length: Math.ceil(calendarSlots.length / 7) }, (_, weekIndex) => Array.from({ length: 7 }, (_, dayIndex) => calendarSlots[weekIndex * 7 + dayIndex] ?? null))
+  const calendarWeekdayLabels = Array.from({ length: 7 }, (_, index) => ['M', 'T', 'W', 'T', 'F', 'S', 'S'][(index + weekStartsOn + 6) % 7]!)
+  const recordsByDate = new Map(selectedRecords.map((record) => [record.date, record]))
+  const numericRecords = selectedRecords.filter((record): record is HabitLog & { value: number } => typeof record.value === 'number').sort((a, b) => a.date.localeCompare(b.date))
+  const valueDomain = (() => {
+    const targetValues = activeHabit?.target ? activeHabit.target.kind === 'range' ? [activeHabit.target.min, activeHabit.target.max] : [activeHabit.target.min] : []
+    const values = [...numericRecords.map((record) => record.value), ...targetValues]
+    const low = values.length ? Math.min(...values) : 0
+    const high = values.length ? Math.max(...values) : 1
+    const pad = Math.max((high - low) * .12, Math.abs(high) * .05, 1)
+    return { min: low - pad, max: high + pad }
   })()
-  const summaryLength = summaryMode === 'day' ? 14 : summaryMode === 'week' ? 56 : 180
-  const summaryDates = rangeDates.slice(-summaryLength)
-  const summaryRows = Array.from({ length: Math.ceil(summaryDates.length / (summaryMode === 'day' ? 1 : summaryMode === 'week' ? 7 : 30)) }, (_, index) => {
-    const size = summaryMode === 'day' ? 1 : summaryMode === 'week' ? 7 : 30
-    const dates = summaryDates.slice(index * size, (index + 1) * size)
-    const e = expected(scopedHabits, dates); const d = doneCount(scopedHabits, dates)
-    return { label: summaryMode === 'day' ? dates[0]?.slice(-2) ?? '' : summaryMode === 'week' ? `W${index + 1}` : `M${index + 1}`, done: d, expected: e, rate: e ? Math.min(1, d / e) : null, date: dates.at(-1) ?? today }
-  })
-  const weekdayRows = Array.from({ length: 7 }, (_, index) => {
-    const day = (index + 1) % 7
-    const dates = rangeDates.filter((date) => new Date(`${date}T12:00:00`).getDay() === day)
-    const weekdayHabits = scopedHabits.filter((habit) => habit.schedule.type !== 'weekly')
-    const e = expected(weekdayHabits, dates); const d = doneCount(weekdayHabits, dates)
-    return { label: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'][index]!, rate: e ? d / e : null, done: d, expected: e }
-  })
-  const habitRows = scopedHabits.filter((habit) => habit.schedule.type !== 'none').map((habit) => {
-    const e = expected([habit], rangeDates); const d = doneCount([habit], rangeDates)
-    const weeks = Array.from({ length: 8 }, (_, index) => {
-      const dates = rangeDates.slice(Math.max(0, rangeDates.length - (8 - index) * 7), Math.max(0, rangeDates.length - (7 - index) * 7))
-      const den = expected([habit], dates); return den ? doneCount([habit], dates) / den : 0
-    })
-    return { habit, expected: e, done: d, rate: e ? d / e : null, weeks }
-  }).filter((row) => row.expected > 0)
-  const toggleTable = (id: string) => setTables((current) => ({ ...current, [id]: !current[id] }))
-  const chartTable = (id: string, rows: { label: string; done: number; expected: number; rate: number | null }[]) => <>
-    <button className="table-toggle" onClick={() => toggleTable(id)}>{tables[id] ? 'HIDE TABLE' : 'VIEW TABLE'}</button>
-    {tables[id] && <table className="metric-data-table"><thead><tr><th>PERIOD</th><th>DONE</th><th>SCHEDULED</th><th>RATE</th></tr></thead><tbody>{rows.map((row) => <tr key={row.label}><td>{row.label}</td><td>{row.done}</td><td>{row.expected}</td><td>{row.rate === null ? '—' : `${Math.round(row.rate * 100)}%`}</td></tr>)}</tbody></table>}
-  </>
-  const heatRows = rangeDates.map((date) => {
-    const dayHabits = scopedHabits.filter((habit) => scheduledOn(habit, date))
-    const weeklyLogs = scopedHabits.filter((habit) => habit.schedule.type === 'weekly' && doneOn(habit, date))
-    const e = dayHabits.length + weeklyLogs.length
-    const d = doneCount(dayHabits, [date]) + weeklyLogs.length
-    const rate = e ? d / e : null
-    return { date, done: d, expected: e, rate }
-  })
-  const heatWaveStep = range === 7 ? 1 : 7
-  const heatCellClass = (rate: number | null) => rate === null ? 'heat-empty' : rate === 0 ? 'heat-zero' : rate < .5 ? 'heat-one' : rate < 1 ? 'heat-two' : 'heat-three'
-  const jumpToDate = (date: string) => onViewDate(date)
+  const chartX = (index: number) => numericRecords.length < 2 ? 300 : 24 + index * 552 / (numericRecords.length - 1)
+  const chartY = (value: number) => 174 - (value - valueDomain.min) / (valueDomain.max - valueDomain.min) * 148
+  const numericPoints = numericRecords.map((record, index) => `${chartX(index)},${chartY(record.value)}`).join(' ')
+  const weeklyQuotaRows = (() => {
+    if (!selectedSummary || !activeHabit || activeHabit.schedule.type !== 'weekly') return []
+    const first = weekStart(selectedSummary.start, weekStartsOn)
+    const rows: { start: string; count: number }[] = []
+    for (let cursor = first; cursor <= selectedSummary.end; cursor = shiftDate(cursor, 7)) {
+      const end = shiftDate(cursor, 6)
+      rows.push({ start: cursor, count: selectedRecords.filter((record) => record.date >= cursor && record.date <= end).length })
+    }
+    return rows
+  })()
+  const weeklyQuotaCount = activeHabit?.schedule.type === 'weekly' ? activeHabit.schedule.count : 1
+  const changeArea = (nextAreaId: string) => { setAreaId(nextAreaId); setHabitId(null); setSelectedDate(null) }
+  const showHabit = (nextHabitId: string) => { setHabitId(nextHabitId); setSelectedDate(null) }
+  const periodLabels: Record<MetricPeriod, string> = { week: 'Week', month: 'Month', year: 'Year', all: 'All history' }
 
   return <>
     <header className="metrics-heading"><h1>Metrics</h1></header>
-    <div className="metric-toolbar"><div className="metric-top-row"><div className="period-switch" role="group" aria-label="Metrics range">{([7, 28, 90, 365] as const).map((value) => <button key={value} className={range === value ? 'selected' : ''} aria-pressed={range === value} onClick={() => setRange(value)}>{value === 365 ? '1Y' : `${value}D`}</button>)}</div><button className="scope-button" aria-haspopup="dialog" aria-expanded={scopeOpen} onClick={() => setScopeOpen(true)}>SCOPE · {scopedName.toUpperCase()} <ChevronDown size={15} /></button></div><div className="metric-page-switch" role="tablist" aria-label="Metrics pages">{(['pulse', 'pattern', 'parts'] as const).map((item) => <button key={item} role="tab" aria-selected={page === item} className={page === item ? 'selected' : ''} onClick={() => setPage(item)}>{item.toUpperCase()}</button>)}</div></div>
-    {allHabits.length === 0 ? <div className="empty-state"><CadenceMark /><h2>Nothing to review yet</h2><p>Metrics tracks habits, including tasks linked to a habit. Plain tasks stay on Today. Edit a task and choose a habit under “Counts toward” to include it here.</p></div> : <>{dataDays < 7 && <p className="metrics-progress">Day {Math.max(1, dataDays)} of 7, your first picture arrives soon. Early metrics are shown below.</p>}<div key={page} className={`metrics-page-content ${motion !== 'off' ? 'pgin' : ''}`}>
-      {page === 'pulse' && <>
-        <section className="metric-panel rhythm-panel"><div className="metric-panel-head"><div><h2>Rhythm</h2><p>Habit days completed in this range{rhythmDelta === null ? ' · No earlier range' : ` · ${rhythmDelta > 0 ? '+' : ''}${rhythmDelta} pts vs previous`}</p></div><span className="rhythm-number">{rhythm === null ? '—' : `${Math.round(rhythm * 100)}%`}</span></div><div className="rhythm-wave" role="img" aria-label={rhythm === null ? 'No scheduled habit days' : `${Math.round(rhythm * 100)} percent of scheduled habit days completed`}>{buckets.map((bucket, index) => { const rate = bucket.rate === null ? null : Math.min(1, bucket.rate); return <button key={bucket.label} title={`${bucket.label}: ${bucket.expected ? `${bucket.done} of ${bucket.expected} done` : 'nothing scheduled'}`} aria-label={`${bucket.label}, ${bucket.expected ? `${bucket.done} of ${bucket.expected} done` : 'nothing scheduled'}`} style={{ '--bar-height': `${Math.max(4, (rate ?? 0) * 100)}%`, '--bar-index': index, '--bar-delay': `${index % 4 * 80}ms` } as CSSProperties} className={`wave-bar ${!bucket.expected ? 'is-empty' : ''} ${peakBuckets.has(bucket.label) ? 'is-peak' : ''}`}><i /> <small>{bucket.label}</small></button> })}</div>{chartTable('rhythm', buckets.map((bucket) => ({ ...bucket, label: bucket.label })))}</section>
-        {activeHabit && <section className="metric-panel single-habit-card"><h2>{activeHabit.name}</h2><p>{totalDone} done · {totalExpected} scheduled</p><div className="single-habit-levels">{heatRows.map((row) => <button key={row.date} className={heatCellClass(row.rate)} aria-label={`${formatDate(row.date, { weekday: 'short', month: 'short', day: 'numeric' })}, ${row.expected ? `${row.done} of ${row.expected} done` : 'nothing scheduled'}`} title={formatDate(row.date, { month: 'short', day: 'numeric' })} onClick={() => jumpToDate(row.date)} />)}</div></section>}
-          <section className="metric-panel"><div className="metric-panel-head"><div><h2>Summary</h2><p>Habit logs only · plain tasks excluded</p></div><div className="summary-mode" role="group" aria-label="Summary grouping">{(['day', 'week', 'month'] as const).map((mode) => <button key={mode} className={summaryMode === mode ? 'selected' : ''} aria-pressed={summaryMode === mode} onClick={() => setSummaryMode(mode)}>{mode.toUpperCase()}</button>)}</div></div><div className="summary-bars">{summaryRows.map((row) => <button key={row.label} title={`${row.label}: ${row.expected ? `${row.done} of ${row.expected}` : 'nothing scheduled'}`} aria-label={`${row.label}, ${row.expected ? `${row.done} of ${row.expected} done` : 'nothing scheduled'}`} onClick={() => jumpToDate(row.date)}><i style={{ height: `${Math.max(3, (row.rate ?? 0) * 100)}%` }} /><small>{row.label}</small></button>)}</div></section>
-        <section className="metric-insight"><span className="label-caps">A NOTE ON YOUR RHYTHM</span><p>{insight}</p></section>
-      </>}
-      {page === 'pattern' && <>
-        <section className="metric-panel"><div className="metric-panel-head"><div><h2>Heatmap</h2><p>Habit completion by day</p></div><div className="metric-sub-switch" role="group" aria-label="Heatmap display"><button className={heatView === 'grid' ? 'selected' : ''} onClick={() => setHeatView('grid')}>GRID</button><button className={heatView === 'wave' ? 'selected' : ''} onClick={() => setHeatView('wave')}>WAVE</button></div></div>
-          {heatView === 'grid' ? <div className="heat-grid">{heatRows.map((row) => <button key={row.date} className={heatCellClass(row.rate)} aria-label={`${formatDate(row.date, { weekday: 'short', month: 'short', day: 'numeric' })}, ${row.expected ? `${row.done} of ${row.expected} done` : 'nothing scheduled'}`} title={`${formatDate(row.date, { month: 'short', day: 'numeric' })} · ${row.expected ? `${row.done}/${row.expected}` : '—'}`} onClick={() => jumpToDate(row.date)}><span>{row.date.slice(-2)}</span></button>)}</div> : <div className="heat-wave">{Array.from({ length: Math.ceil(heatRows.length / heatWaveStep) }, (_, index) => { const rows = heatRows.slice(index * heatWaveStep, index * heatWaveStep + heatWaveStep); const expected = rows.reduce((sum, row) => sum + row.expected, 0); const done = rows.reduce((sum, row) => sum + row.done, 0); const rate = expected ? Math.min(1, done / expected) : null; const label = heatWaveStep === 1 ? formatDate(rows[0]!.date, { weekday: 'short' }) : `Week ${index + 1}`; return <button key={index} aria-label={`${label}, ${expected ? `${done} of ${expected} done` : 'nothing scheduled'}`} title={label} onClick={() => jumpToDate(rows.at(-1)?.date ?? today)}><i className={heatCellClass(rate)} style={{ height: `${Math.max(4, (rate ?? 0) * 100)}%`, '--bar-delay': `${index % 4 * 80}ms` } as CSSProperties} /><small>{heatWaveStep === 1 ? label.slice(0, 1) : `W${index + 1}`}</small></button> })}</div>}
-          <div className="heat-legend"><span>NONE</span><i className="heat-zero" /><i className="heat-one" /><i className="heat-two" /><i className="heat-three" /><span>ALL</span></div>{chartTable('heatmap', heatRows.map((row) => ({ label: formatDate(row.date, { month: 'short', day: 'numeric' }), ...row })))}
-        </section>
-        <section className="metric-panel"><div className="metric-panel-head"><div><h2>Weekday pattern</h2><p>When your scheduled habits get done</p></div></div><div className="weekday-bars">{weekdayRows.map((row, index) => <button key={row.label} aria-label={`${row.label}: ${row.expected ? `${row.done} of ${row.expected} done` : 'nothing scheduled'}`} title={`${row.label}: ${row.rate === null ? 'nothing scheduled' : `${Math.round(row.rate * 100)}%`}`} onClick={() => { const date = rangeDates.find((item) => new Date(`${item}T12:00:00`).getDay() === (index + 1) % 7); if (date) jumpToDate(date) }}><i className={index === weekdayRows.findIndex((item) => item.rate === Math.max(...weekdayRows.map((item) => item.rate ?? -1))) ? 'strongest' : index === weekdayRows.findIndex((item) => item.rate === Math.min(...weekdayRows.map((item) => item.rate ?? Infinity))) ? 'weakest' : ''} style={{ height: `${Math.max(6, (row.rate ?? 0) * 100)}%`, '--bar-delay': `${index % 4 * 80}ms` } as CSSProperties} /><small>{row.label.slice(0, 1)}</small></button>)}</div>{chartTable('weekdays', weekdayRows)}</section>
-      </>}
-      {page === 'parts' && <>
-        {!activeHabit && <section className="metric-panel"><div className="metric-panel-head"><div><h2>{scopedArea ? 'Habit balance' : 'Area balance'}</h2><p>Completion rate in this range</p></div></div><div className="metric-balance-list">{(scopedArea ? scopedHabits : areas.map((area) => ({ area, habits: scopedHabits.filter((habit) => habit.areaId === area.id) })).filter((item) => item.habits.length)).map((entry) => {
-          const groupHabits = 'area' in entry ? entry.habits : [entry]
-          const label = 'area' in entry ? entry.area.name : entry.name
-          const e = expected(groupHabits, rangeDates); const d = doneCount(groupHabits, rangeDates); const rate = e ? d / e : null
-          const previousExpected = expected(groupHabits, previousDates); const previousDone = doneCount(groupHabits, previousDates); const previousRate = previousExpected ? previousDone / previousExpected : null
-          const delta = rate === null || previousRate === null ? null : Math.round((rate - previousRate) * 100)
-          return <div className="balance-row" key={label}><span>{label}</span><div className="balance-meter"><i style={{ width: `${(rate ?? 0) * 100}%` }} /></div><strong>{rate === null ? '—' : `${Math.round(rate * 100)}%`}</strong><small className="balance-delta">{delta === null ? 'No earlier range' : `${delta > 0 ? '+' : ''}${delta} pts`}</small></div>
-        })}</div></section>}
-        <section className="metric-panel"><div className="metric-panel-head"><div><h2>Habits</h2><p>Done of scheduled days · eight-week trace</p></div></div>{habitRows.length ? <div className="metric-habit-list">{habitRows.map(({ habit, expected: exp, done, rate, weeks }) => <button key={habit.id} className="metric-habit-row" onClick={() => { setScopeHabit(habit.id); setScopeArea(habit.areaId); setPage('pulse') }}><span className="metric-habit-name">{habit.name}<small>{areas.find((area) => area.id === habit.areaId)?.name}</small></span><span className="metric-habit-stat">{rate === null ? '—' : `${Math.round(rate * 100)}%`}<small>{done} of {exp} done</small></span><span className="habit-sparkline" aria-hidden="true">{weeks.map((value, index) => <i key={index} style={{ height: `${Math.max(2, value * 28)}px` }} />)}</span></button>)}</div> : <p className="empty-inline">No scheduled habits in this scope.</p>}</section>
-      </>}
-    </div></>}
-    {scopeOpen && <div className="month-sheet-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setScopeOpen(false) }}><section className="scope-sheet" role="dialog" aria-modal="true" aria-label="Metrics scope"><header><h2>Scope</h2><button className="icon-button" aria-label="Close scope" onClick={() => setScopeOpen(false)}><X size={18} /></button></header><p className="label-caps">AREA</p><div className="scope-chips"><button className={!scopeArea ? 'selected' : ''} onClick={() => { setScopeArea(null); setScopeHabit(null) }}>ALL AREAS</button>{areas.map((area) => <button key={area.id} className={scopeArea === area.id && !scopeHabit ? 'selected' : ''} onClick={() => { setScopeArea(area.id); setScopeHabit(null) }}>{area.name.toUpperCase()}</button>)}</div><p className="label-caps">HABIT</p><div className="scope-chips"><button className={!scopeHabit ? 'selected' : ''} onClick={() => setScopeHabit(null)}>ALL HABITS</button>{allHabits.filter((habit) => !scopeArea || habit.areaId === scopeArea).map((habit) => <button key={habit.id} className={scopeHabit === habit.id ? 'selected' : ''} onClick={() => { setScopeArea(habit.areaId); setScopeHabit(habit.id); setScopeOpen(false) }}>{habit.name.toUpperCase()}</button>)}</div><button className="btn btn-primary btn-block" onClick={() => setScopeOpen(false)}>DONE</button></section></div>}
+    {orderedAreas.length === 0 ? <div className="empty-state"><CadenceMark /><h2>No areas to review</h2><p>Add an area and a habit to start a personal history.</p></div> : <div className="metrics-layout">
+      <nav className="metrics-area-nav" aria-label="Choose metrics area"><span className="label-caps">AREA</span>{orderedAreas.map((area) => <button key={area.id} className={area.id === activeArea?.id ? 'selected' : ''} aria-pressed={area.id === activeArea?.id} onClick={() => changeArea(area.id)}><IconMark color={area.color} /><span>{area.name}</span><ChevronRight size={15} /></button>)}</nav>
+      <section className="metrics-workspace">
+        <div className="metrics-workspace-heading"><div><h2>{activeArea?.name}</h2><p>{habitId && activeHabit ? 'One habit, one clear history.' : 'Each habit keeps its own measure and history.'}</p></div><div className="period-switch" role="group" aria-label="Metrics period">{(['week', 'month', 'year', 'all'] as const).map((value) => <button key={value} className={period === value ? 'selected' : ''} aria-pressed={period === value} onClick={() => { setPeriod(value); setSelectedDate(null) }}>{value === 'all' ? 'ALL' : value.toUpperCase()}</button>)}</div></div>
+        {!activeHabit ? <>
+          {historyDays > 0 && historyDays < 7 && <p className="metrics-progress">Day {historyDays} of 7, your first picture arrives soon. Early metrics are shown below.</p>}
+          {areaHabits.length ? <div className="metric-habit-overview"><div className="metric-list-heading"><span>Habit</span><span>Recent measure</span><span>Period</span></div><div className="metric-habit-list">{areaHabits.map((habit) => {
+            const summary = summaries.get(habit.id)!
+            const record = [...summary.logs].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt)[0]
+            const latest = record ? valueLabel(habit, record.value) : 'No logs yet'
+            const periodResult = habit.schedule.type === 'none' ? `${summary.loggedCount} days logged` : summary.consistency === null ? 'No scheduled days' : `${summary.loggedCount} / ${summary.expected} days`
+            const periodNote = habit.schedule.type === 'none' ? (record ? formatDate(record.date, { month: 'short', day: 'numeric' }) : 'Unscheduled') : summary.consistency === null ? 'No denominator' : `${Math.round(summary.consistency * 100)}% of quota`
+            return <button key={habit.id} className={`metric-habit-row ${habit.tracking === 'check' ? 'is-check' : ''}`} onClick={() => showHabit(habit.id)}><span className="metric-habit-name">{habit.name}<small>{habit.tracking === 'number' ? habit.unit || 'Numeric habit' : habit.schedule.type === 'weekly' ? `${habit.schedule.count}× each week` : habit.schedule.type === 'none' ? 'No schedule' : 'Check-in'}</small></span><span className="metric-habit-stat">{latest}<small>{record ? formatDate(record.date, { month: 'short', day: 'numeric' }) : 'No entry in this period'}</small></span><span className="metric-habit-stat">{periodResult}<small>{periodNote}</small></span><ChevronRight size={16} /></button>
+          })}</div></div> : <div className="empty-state"><CadenceMark /><h2>No habits in {activeArea?.name}</h2><p>Add a habit in Settings to create a history for this area.</p></div>}
+        </> : <>
+          <button className="metrics-back-button" onClick={() => { setHabitId(null); setSelectedDate(null) }}><ChevronLeft size={16} />All {activeArea?.name} habits</button>
+          {selectedSummary && <div className="habit-metric-detail">
+            <section className="metric-detail-summary"><div className="metric-detail-title"><div><h2>{activeHabit.name}</h2><p>{activeHabit.tracking === 'number' ? activeHabit.unit || 'Numeric log' : activeHabit.schedule.type === 'weekly' ? `${activeHabit.schedule.count} logs per week` : activeHabit.schedule.type === 'none' ? 'Recorded log history' : 'Done / not done'}</p></div><span>{periodLabels[period]} · {formatDate(selectedSummary.start, { month: 'short', day: 'numeric' })}–{formatDate(selectedSummary.end, { month: 'short', day: 'numeric' })}</span></div><div className="metric-detail-facts">
+              <div><strong>{selectedSummary.loggedCount}</strong><span>days logged</span></div>
+              {selectedSummary.expected !== null && <div><strong>{selectedSummary.consistency === null ? '—' : `${Math.round(selectedSummary.consistency * 100)}%`}</strong><span>{activeHabit.schedule.type === 'weekly' ? 'quota met' : 'scheduled days'}</span></div>}
+              {activeHabit.tracking === 'number' && activeHabit.target && selectedSummary.targetCount !== null && <div><strong>{selectedSummary.targetMetCount ?? 0} / {selectedSummary.targetCount}</strong><span>logs met target</span></div>}
+            </div></section>
+            {activeHabit.tracking === 'number' ? <section className="metric-visual-section"><div className="metric-detail-section-heading"><div><h3>Values</h3><p>{activeHabit.unit || 'Recorded value'}{activeHabit.target ? ` · target ${formatTarget(activeHabit)}` : ''}</p></div></div>{numericRecords.length ? <><div className="metric-chart-wrap"><svg className="habit-value-chart" viewBox="0 0 600 220" role="group" aria-label={`${activeHabit.name} values in ${activeHabit.unit || 'recorded units'}`}>
+              {[0, 1, 2].map((line) => { const y = 24 + line * 72; const value = valueDomain.max - (valueDomain.max - valueDomain.min) * line / 2; return <g key={line}><line className="metric-chart-gridline" x1="24" x2="576" y1={y} y2={y} /><text className="metric-chart-label" x="2" y={y - 4}>{Number(value.toFixed(1))}</text></g> })}
+              {activeHabit.target?.kind === 'range' && <rect className="habit-chart-target-band" x="24" width="552" y={chartY(activeHabit.target.max)} height={Math.max(2, chartY(activeHabit.target.min) - chartY(activeHabit.target.max))} />}
+              {activeHabit.target?.kind === 'minimum' && <line className="habit-chart-target-line" x1="24" x2="576" y1={chartY(activeHabit.target.min)} y2={chartY(activeHabit.target.min)} />}
+              {numericRecords.length > 1 && <polyline className="habit-chart-line" points={numericPoints} />}
+              {numericRecords.map((record, index) => <g key={record.id} className="habit-chart-point" role="button" tabIndex={0} aria-label={`${formatDate(record.date)}, ${valueLabel(activeHabit, record.value)}`} onClick={() => setSelectedDate(record.date)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedDate(record.date) } }}><title>{formatDate(record.date)} · {valueLabel(activeHabit, record.value)}</title><circle cx={chartX(index)} cy={chartY(record.value)} r={selectedDate === record.date ? 7 : 5} /></g>)}
+              <text className="metric-chart-date" x="24" y="210">{formatDate(numericRecords[0]!.date, { month: 'short', day: 'numeric' })}</text><text className="metric-chart-date" x="576" y="210" textAnchor="end">{formatDate(numericRecords.at(-1)!.date, { month: 'short', day: 'numeric' })}</text>
+            </svg></div><p className="metric-chart-hint">Select a point to inspect that day’s value.</p></> : <p className="metric-empty-chart">No numeric logs in this period.</p>}</section> : activeHabit.schedule.type === 'weekly' ? <section className="metric-visual-section"><div className="metric-detail-section-heading"><div><h3>Weekly quota</h3><p>Logs count toward the weekly target; weekdays are not scored.</p></div></div><div className="weekly-quota-list">{weeklyQuotaRows.map((row) => <div className="weekly-quota-row" key={row.start}><span>Week of {formatDate(row.start, { month: 'short', day: 'numeric' })}</span><div className="quota-dots" aria-label={`${row.count} of ${weeklyQuotaCount} logs`}><i style={{ width: `${Math.min(100, row.count / weeklyQuotaCount * 100)}%` }} /></div><strong>{row.count} / {weeklyQuotaCount}</strong></div>)}</div></section> : <section className="metric-visual-section"><div className="metric-detail-section-heading"><div><h3>Calendar</h3><p>Logged dates stand out; scheduled dates without a log stay outlined.</p></div></div><div className="calendar-heatmap"><div className="calendar-scroll"><div className="calendar-day-labels"><span className="calendar-month-label" />{calendarWeekdayLabels.map((label, index) => <span key={`${label}-${index}`}>{label}</span>)}</div><div className="calendar-weeks">{calendarWeeks.map((week, weekIndex) => {
+              const firstDate = week.find((date): date is string => Boolean(date))
+              const showMonth = firstDate && new Date(`${firstDate}T12:00:00`).getDate() <= 7
+              return <div className="calendar-week" key={weekIndex}><span className="calendar-month-label">{showMonth && firstDate ? formatDate(firstDate, { month: 'short' }) : ''}</span>{week.map((date, dayIndex) => {
+                if (!date) return <span key={`blank-${weekIndex}-${dayIndex}`} className="calendar-cell-spacer" aria-hidden="true" />
+                const logged = recordsByDate.has(date)
+                const scheduled = activeHabit.schedule.type !== 'none' && date >= activeHabit.startsOn && (!activeHabit.archivedAt || date <= activeHabit.archivedAt.slice(0, 10)) && !(restDayEnabled && new Date(`${date}T12:00:00`).getDay() === restDayWeekday) && isHabitScheduledOn(activeHabit, date)
+                return <button key={date} className={`calendar-cell ${logged ? 'is-logged' : scheduled ? 'is-scheduled' : ''} ${selectedDate === date ? 'is-selected' : ''}`} aria-label={`${formatDate(date)} · ${logged ? 'logged' : scheduled ? 'scheduled, not logged' : 'not scheduled'}`} title={`${formatDate(date)} · ${logged ? 'Logged' : scheduled ? 'Scheduled · no log' : 'Not scheduled'}`} onClick={() => setSelectedDate(date)} />
+              })}</div>
+            })}</div></div></div><div className="calendar-legend"><span><i />Logged</span><span><i className="legend-scheduled" />Scheduled, not logged</span></div></section>}
+            {selectedDate && <section className="metric-selected-day"><div><strong>{formatDate(selectedDate)}</strong><p>{selectedDayRecords.length ? selectedDayRecords.map((record) => `${valueLabel(activeHabit, record.value)}${record.note ? ` · ${record.note}` : ''}`).join(' · ') : selectedWasScheduled ? 'Scheduled, not logged' : 'No log on this date'}</p></div><button className="btn btn-ghost btn-sm" onClick={() => onViewDate(selectedDate)}>OPEN IN TODAY</button></section>}
+            <section className="metric-history"><div className="metric-detail-section-heading"><div><h3>Recent history</h3><p>{selectedSummary.logs.length} log days in this period</p></div></div>{selectedRecords.length ? <div className="history-list">{selectedRecords.slice(0, 12).map((record) => <button key={record.id} className="history-row" onClick={() => setSelectedDate(record.date)}><time>{formatDate(record.date, { weekday: 'short', month: 'short', day: 'numeric' })}</time><strong>{valueLabel(activeHabit, record.value)}</strong><span>{record.note || record.taskTitle || ''}</span></button>)}</div> : <p className="empty-inline">No logs for this period yet.</p>}</section>
+          </div>}
+        </>}
+      </section>
+    </div>}
   </>
 }
 
