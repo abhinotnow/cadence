@@ -100,7 +100,7 @@ html[data-motion="lively"] .area-section.is-finishing { animation-duration: 800m
 .habit-check:not(:disabled):active { animation: checkbox-stamp 160ms steps(2); }
 html[data-motion="lively"] .habit-check:not(:disabled):active { animation-duration: 320ms; animation-timing-function: steps(4); }
 @keyframes checkbox-stamp { 0% { transform: none; } 30% { transform: translateY(2px) scale(.9); } 60% { transform: scale(1.2); } 100% { transform: none; } }
-.metric-page-content.pgin .rhythm-wave > button > i, .metric-page-content.pgin .weekday-bars button > i, .metric-page-content.pgin .heat-wave button > i { animation: beat-rise 320ms steps(4) var(--bar-index, 0ms) both; }
+.metric-page-content.pgin .rhythm-wave > button > i, .metric-page-content.pgin .weekday-bars button > i, .metric-page-content.pgin .heat-wave button > i { animation: beat-rise 80ms steps(1) var(--bar-delay, 0ms) both; }
 html[data-motion="off"] .area-section.is-finishing { animation: none; }
 .local-label { gap: 8px; color: var(--muted); font-size: 13px; }
 .icon-button { width: 42px; height: 42px; border-radius: 0; color: var(--charcoal); }
@@ -357,7 +357,11 @@ h3 { font-size: 18px; font-weight: 700; }
 .manage-section { padding: 18px 0 20px; border-top: 2px dotted var(--pixel-line); }
 .manage-area-list { margin-top: 12px; }
 .manage-area { padding: 10px; border: 0; border-bottom: 2px dotted var(--pixel-line); background: var(--paper); }
+.manage-area.is-dragged { opacity: .55; transform: translateY(-2px); }
 .manage-area-heading { min-height: 42px; }
+.manage-area-heading { cursor: grab; }
+.area-reorder-actions { display: inline-flex; gap: 0; }
+.area-reorder-actions .icon-button { width: 34px; height: 34px; }
 .manage-area-name, .manage-habit-copy { font-size: 16px; }
 .manage-habit-list { margin-left: 12px; }
 .manage-habit-item { min-height: 46px; }
@@ -369,6 +373,9 @@ h3 { font-size: 18px; font-weight: 700; }
 .preference-row { min-height: 54px; border-bottom: 2px dotted var(--pixel-line); }
 .preference-row strong { font-size: 16px; }
 .preference-row small { font-size: 13px; }
+.style-pack-preview { padding: 5px 8px; border: 2px solid var(--pixel-line); font: 10px 'Silkscreen', monospace; }
+.app-icon-preview { display: grid; width: 44px; height: 44px; place-items: center; border: 2px solid var(--charcoal); background: var(--pixel-accent); }
+.app-icon-preview .cadence-mark { width: 26px; height: 18px; }
 .storage-status { font-size: 14px; }
 .status-message { border: 2px solid var(--charcoal); border-radius: 0; background: var(--pixel-accent); color: var(--charcoal); box-shadow: var(--pixel-shadow); font-size: 15px; }
 
