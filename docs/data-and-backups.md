@@ -17,6 +17,8 @@ The active vault is stored in this browser or app's IndexedDB on this device. It
 
 A file with the same vault identity merges distinct records. If the same record changed on both copies, choose which version to keep for each conflict. Cadence asks you to download a backup of the current vault before applying an import. Save that backup before continuing. A file from a different vault is rejected unless you explicitly choose to replace this device's vault.
 
+Enabled reminder definitions are included in the encrypted file. On iPhone, Cadence restores their local schedules only if notification permission was already granted. It does not request permission during restore or app startup; open Manage and enable a reminder to request permission.
+
 ## Move data between devices
 
 Create a backup on the source device, then use AirDrop, Files, or another transfer method you choose to move the file. Import it on the destination device with the passphrase. For regular use on both devices, transfer updated backup files manually; they do not synchronize automatically.

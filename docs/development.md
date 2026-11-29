@@ -28,6 +28,6 @@ In Xcode, select the `App` target, choose a signing team, connect an iPhone or s
 - Export a `.cadence` file, restore to the same vault, test wrong-vault rejection, conflict review and explicit replacement.
 - Check Motion Off and Calm, day boundary behavior, and iPhone-sized and desktop layouts.
 - At 390 px and narrower, verify safe areas, horizontal Cards scrolling, Deck controls, and that editing/complete actions remain reachable by touch.
-- On a real iPhone, allow and deny notification access, schedule/edit/disable/cancel a reminder, and verify haptics. Browser behavior is not evidence for native APIs.
+- On a real iPhone, allow and deny notification access, schedule/edit/disable/cancel a reminder, restore an enabled reminder with permission already granted, and verify haptics. Confirm app launch does not prompt. Browser behavior is not evidence for native APIs.
 
 No automated test script is currently defined. This guide describes manual acceptance checks; run them when preparing a release.

@@ -16,7 +16,7 @@ import { formatDate, shiftDate, todayKey } from './domain/dates'
 import { isHabitScheduledOn, weekStart, formatTarget } from './domain/habits'
 import { dateRange, monthLabel, summarizeHabit, valueLabel, type MetricPeriod } from './domain/metrics'
 import type { AccentColor, AppData, AppSettings, Area, AreaColor, Habit, HabitLog, HabitSchedule, HabitSkip, HabitTarget, LocalReminder, TodayView, TrackingTask, VaultSnapshot } from './domain/types'
-import { cancelLocalReminder, nativeNotificationsAvailable, provideHapticFeedback, scheduleLocalReminder } from './platform/capabilities'
+import { cancelLocalReminder, nativeNotificationsAvailable, provideHapticFeedback, reconcileLocalReminders, scheduleLocalReminder } from './platform/capabilities'
 
 type Page = 'today' | 'metrics' | 'manage'
 type ThemeChoice = AppSettings['theme']
@@ -117,6 +117,10 @@ export default function App() {
   }
 
   useEffect(() => { void refresh() }, [])
+  const reminderSignature = JSON.stringify(data?.settings.reminders ?? [])
+  useEffect(() => {
+    if (data) void reconcileLocalReminders(data.settings.reminders, data.settings.notificationsEnabled).catch(() => undefined)
+  }, [reminderSignature, data?.settings.notificationsEnabled])
   useEffect(() => { if (data) setSelectedDate(todayKey(data.settings.dayBoundaryHour)) }, [data?.settings.dayBoundaryHour])
   useEffect(() => {
     if (!supabase) return
