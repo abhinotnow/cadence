@@ -394,6 +394,7 @@ function TodayPage({ data, selectedDate, setSelectedDate, view, onViewChange, on
 }) {
   const [deckIndex, setDeckIndex] = useState(0)
   const [deckSwipe, setDeckSwipe] = useState<'left' | 'right' | null>(null)
+  const deckGesture = useRef<{ x: number; y: number } | null>(null)
   const [showDone, setShowDone] = useState(false)
   const [quickTitle, setQuickTitle] = useState('')
   const quickAddInput = useRef<HTMLInputElement>(null)
@@ -404,6 +405,7 @@ function TodayPage({ data, selectedDate, setSelectedDate, view, onViewChange, on
   const carouselRef = useRef<HTMLDivElement>(null)
   const carouselFrame = useRef<number | null>(null)
   const carouselSettleTimer = useRef<number | null>(null)
+  const pendingCarouselArea = useRef<string | null>(null)
   const activeCardRef = useRef(0)
   const [activeCard, setActiveCard] = useState(0)
   const [finishingAreas, setFinishingAreas] = useState<Set<string>>(new Set())
@@ -453,6 +455,30 @@ function TodayPage({ data, selectedDate, setSelectedDate, view, onViewChange, on
   const dates = Array.from({ length: 7 }, (_, index) => shiftDate(selectedDate, index - 3))
   const moveDay = (delta: number) => setSelectedDate(shiftDate(selectedDate, delta))
   const moveDeck = (delta: number) => setDeckIndex((index) => shownEntries.length ? (index + delta + shownEntries.length) % shownEntries.length : 0)
+  const dragDeckCard = (x: number, y: number) => {
+    const start = deckGesture.current
+    const root = document.querySelector<HTMLElement>('.area-list-deck')
+    const card = root?.querySelector<HTMLElement>('.area-section')
+    if (!start || !root || !card || deckSwipe) return
+    const dx = x - start.x
+    const dy = y - start.y
+    if (Math.abs(dx) < 5 || Math.abs(dx) < Math.abs(dy)) return
+    root.classList.add('is-dragging')
+    card.style.transform = `translate3d(${dx}px, 0, 0) rotate(${Math.max(-5, Math.min(5, dx / 24))}deg)`
+  }
+  const finishDeckGesture = (x: number, y: number) => {
+    const start = deckGesture.current
+    const root = document.querySelector<HTMLElement>('.area-list-deck')
+    const card = root?.querySelector<HTMLElement>('.area-section')
+    if (!start || !root || !card) return
+    const dx = x - start.x
+    const dy = y - start.y
+    const committed = Math.abs(dx) > root.clientWidth * .4 && Math.abs(dx) > Math.abs(dy)
+    root.classList.remove('is-dragging')
+    card.style.transform = ''
+    deckGesture.current = null
+    if (committed) swipeDeck(dx < 0 ? 1 : -1)
+  }
   useEffect(() => () => {
     if (carouselFrame.current !== null) window.cancelAnimationFrame(carouselFrame.current)
     if (carouselSettleTimer.current !== null) window.clearTimeout(carouselSettleTimer.current)
@@ -549,6 +575,12 @@ function TodayPage({ data, selectedDate, setSelectedDate, view, onViewChange, on
     previousAreaStatus.current = { date: selectedDate, status: next }
   }, [entries, selectedDate, today, data.settings.motion])
   const finishAreaAnimation = (areaId: string) => {
+    if (view === 'cards') {
+      const root = carouselRef.current
+      const cards = Array.from(root?.querySelectorAll<HTMLElement>('.area-section') ?? [])
+      const index = cards.findIndex((card) => card.dataset.areaId === areaId)
+      pendingCarouselArea.current = cards[index + 1]?.dataset.areaId ?? cards[index - 1]?.dataset.areaId ?? null
+    }
     setFinishingAreas((current) => { const next = new Set(current); next.delete(areaId); return next })
     const allDone = entries.length > 0 && entries.every((item) => item.finished)
     const finaleKey = `cadence-finale:design-v3:${selectedDate}`
@@ -558,7 +590,24 @@ function TodayPage({ data, selectedDate, setSelectedDate, view, onViewChange, on
       window.setTimeout(() => setShowFinale(false), 3400)
     }
   }
+  const beginAreaFinishAnimation = (areaId: string) => {
+    if (!isToday || data.settings.motion === 'off' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    setFinishingAreas((current) => new Set([...current, areaId]))
+  }
   useEffect(() => { const root = carouselRef.current; if (root && view === 'cards') onCarouselScroll() }, [view, shownEntries.length])
+  useLayoutEffect(() => {
+    const areaId = pendingCarouselArea.current
+    const root = carouselRef.current
+    if (view !== 'cards' || !areaId || !root) return
+    const cards = Array.from(root.querySelectorAll<HTMLElement>('.area-section'))
+    const card = cards.find((item) => item.dataset.areaId === areaId)
+    if (!card) return
+    pendingCarouselArea.current = null
+    root.scrollTo({ left: card.offsetLeft - (root.clientWidth - card.clientWidth) / 2, behavior: 'smooth' })
+    const index = cards.indexOf(card)
+    activeCardRef.current = index
+    setActiveCard(index)
+  }, [view, shownEntries.length])
 
   return <>
     <section className="today-heading" onTouchStart={(event) => { touchStart.current = event.touches[0]?.clientX ?? null }} onTouchEnd={onHeaderTouchEnd}>
@@ -575,8 +624,8 @@ function TodayPage({ data, selectedDate, setSelectedDate, view, onViewChange, on
       <div className="day-view-switch" role="group" aria-label="Today layout">{(['list', 'cards', 'deck'] as const).map((option) => <button key={option} className={`btn btn-xs ${view === option ? 'btn-primary' : 'btn-ghost'}`} aria-pressed={view === option} onClick={() => onViewChange(option)}>{option.toUpperCase()}</button>)}</div>
     </section>
     {view !== 'list' && <div className="area-filter-switch" role="group" aria-label="Filter areas"><button className={`btn btn-xs ${!showDone ? 'btn-primary' : 'btn-ghost'}`} aria-pressed={!showDone} onClick={() => setShowDone(false)}>TO DO · {incomplete.length}</button><button className={`btn btn-xs ${showDone ? 'btn-primary' : 'btn-ghost'}`} aria-pressed={showDone} onClick={() => setShowDone(true)}>DONE · {complete.length}</button></div>}
-    <div ref={view === 'cards' ? carouselRef : undefined} onScroll={view === 'cards' ? onCarouselScroll : undefined} className={`area-list ${view === 'cards' ? 'area-list-cards' : ''} ${view === 'deck' ? `area-list-deck ${deckSwipe ? `is-swiping-${deckSwipe}` : ''}` : ''}`} onKeyDown={(event) => { if (view === 'deck' && event.key === 'ArrowLeft') moveDeck(-1); if (view === 'deck' && event.key === 'ArrowRight') moveDeck(1) }} tabIndex={view === 'deck' ? 0 : undefined} aria-label={view === 'deck' ? 'Area deck. Use left and right arrow keys to navigate.' : undefined}>
-      {displayedEntries.map(({ area, habits, tasks, ghosts, note, finished }, index) => <AreaSection key={area.id} area={area} areas={data.areas.filter((item) => !item.archivedAt)} allHabits={data.habits.filter((item) => !item.archivedAt)} habits={habits} dayLogs={dayLogs.filter((log) => !tasks.some((task) => task.habitId === log.habitId))} selectedDate={selectedDate} tasks={dayTasks} nowTaskId={nowTaskId} skips={daySkips} note={note} ghostHabits={ghosts} isFuture={isFuture} isToday={isToday} isFinished={finished} isFinishing={finishingAreas.has(area.id)} celebrations={data.settings.celebrationsEnabled ?? true} motion={data.settings.motion} isCurrentCard={view === 'cards' && index === activeCard} isDeck={view === 'deck'} areaIndex={index} onAreaFinishEnd={finishAreaAnimation} onSwipeArea={view === 'deck' && index === 0 && !showDone ? swipeDeck : undefined} swipeTasks={view === 'list'} reorderTasks={view === 'list'} onLog={onLog} onToggle={onToggle} onCreateHabit={onCreateHabit} onCreateTask={onCreateTask} onCompleteTask={onCompleteTask} onUncompleteTask={onUncompleteTask} onUpdateTask={onUpdateTask} onMoveTask={onMoveTask} onRestoreSkip={onRestoreSkip} onDeleteTask={onDeleteTask} onSaveAreaNote={onSaveAreaNote} />)}
+    <div ref={view === 'cards' ? carouselRef : undefined} onScroll={view === 'cards' ? onCarouselScroll : undefined} className={`area-list ${view === 'cards' ? 'area-list-cards' : ''} ${view === 'deck' ? `area-list-deck ${deckSwipe ? `is-swiping-${deckSwipe}` : ''}` : ''}`} onTouchStart={view === 'deck' ? (event) => { const touch = event.changedTouches[0]; if (touch) deckGesture.current = { x: touch.clientX, y: touch.clientY } } : undefined} onTouchMove={view === 'deck' ? (event) => { const touch = event.changedTouches[0]; if (touch) dragDeckCard(touch.clientX, touch.clientY) } : undefined} onTouchEnd={view === 'deck' ? (event) => { const touch = event.changedTouches[0]; if (touch) finishDeckGesture(touch.clientX, touch.clientY) } : undefined} onTouchCancel={view === 'deck' ? () => { const card = document.querySelector<HTMLElement>('.area-list-deck .area-section'); document.querySelector('.area-list-deck')?.classList.remove('is-dragging'); if (card) card.style.transform = ''; deckGesture.current = null } : undefined} onPointerDown={view === 'deck' ? (event) => { if (event.pointerType === 'mouse') deckGesture.current = { x: event.clientX, y: event.clientY } } : undefined} onPointerMove={view === 'deck' ? (event) => { if (event.pointerType === 'mouse' && deckGesture.current) dragDeckCard(event.clientX, event.clientY) } : undefined} onPointerUp={view === 'deck' ? (event) => { if (event.pointerType === 'mouse') finishDeckGesture(event.clientX, event.clientY) } : undefined} onPointerCancel={view === 'deck' ? () => { const card = document.querySelector<HTMLElement>('.area-list-deck .area-section'); document.querySelector('.area-list-deck')?.classList.remove('is-dragging'); if (card) card.style.transform = ''; deckGesture.current = null } : undefined} onKeyDown={(event) => { if (view === 'deck' && event.key === 'ArrowLeft') moveDeck(-1); if (view === 'deck' && event.key === 'ArrowRight') moveDeck(1) }} tabIndex={view === 'deck' ? 0 : undefined} aria-label={view === 'deck' ? 'Area deck. Use left and right arrow keys to navigate.' : undefined}>
+      {displayedEntries.map(({ area, habits, tasks, ghosts, note, finished }, index) => <AreaSection key={area.id} area={area} areas={data.areas.filter((item) => !item.archivedAt)} allHabits={data.habits.filter((item) => !item.archivedAt)} habits={habits} dayLogs={dayLogs.filter((log) => !tasks.some((task) => task.habitId === log.habitId))} selectedDate={selectedDate} tasks={dayTasks} nowTaskId={nowTaskId} skips={daySkips} note={note} ghostHabits={ghosts} isFuture={isFuture} isToday={isToday} isFinished={finished} isFinishing={finishingAreas.has(area.id)} celebrations={data.settings.celebrationsEnabled ?? true} motion={data.settings.motion} isCurrentCard={view === 'cards' && index === activeCard} isDeck={view === 'deck'} areaIndex={index} onAreaWillFinish={beginAreaFinishAnimation} onAreaFinishEnd={finishAreaAnimation} swipeTasks={view === 'list'} reorderTasks={view === 'list'} onLog={onLog} onToggle={onToggle} onCreateHabit={onCreateHabit} onCreateTask={onCreateTask} onCompleteTask={onCompleteTask} onUncompleteTask={onUncompleteTask} onUpdateTask={onUpdateTask} onMoveTask={onMoveTask} onRestoreSkip={onRestoreSkip} onDeleteTask={onDeleteTask} onSaveAreaNote={onSaveAreaNote} />)}
       {shownEntries.length === 0 && <div className="empty-state"><CadenceMark /><h2>{showDone ? 'Nothing finished yet' : totalTasks === 0 ? 'Nothing planned' : 'All in rhythm'}</h2><p>{showDone ? 'Finished areas will collect here.' : 'Add a task or log a scheduled habit to start the day.'}</p>{!showDone && totalTasks === 0 && <button className="btn btn-primary" onClick={() => data.areas.some((area) => !area.archivedAt) ? setPlanOpen(true) : onOpenSettings()}>{data.areas.some((area) => !area.archivedAt) ? 'PLAN TODAY' : 'ADD AN AREA'}</button>}</div>}
     </div>
     {view === 'deck' && shownEntries.length > 0 && <div className="deck-controls"><button className="icon-button" aria-label="Previous area" onClick={() => moveDeck(-1)}><ChevronLeft size={17} /></button><span>{shownEntries[deckAreaIndex]?.area.name} · {deckAreaIndex + 1} OF {shownEntries.length}<small>Swipe the card left or right</small></span><button className="icon-button" aria-label="Next area" onClick={() => moveDeck(1)}><ChevronRight size={17} /></button></div>}
@@ -598,10 +647,10 @@ function TodayPage({ data, selectedDate, setSelectedDate, view, onViewChange, on
   </>
 }
 
-function AreaSection({ area, areas, allHabits, habits, dayLogs, selectedDate, tasks, nowTaskId, skips, note, ghostHabits = [], isFuture = false, isToday = false, isFinished = false, isFinishing = false, celebrations = true, motion = 'calm', isCurrentCard = false, isDeck = false, areaIndex = 0, onAreaFinishEnd, onSwipeArea, swipeTasks = false, reorderTasks = false, onLog, onToggle, onCreateHabit, onCreateTask, onCompleteTask, onUncompleteTask, onUpdateTask, onMoveTask, onRestoreSkip, onDeleteTask, onSaveAreaNote }: {
+function AreaSection({ area, areas, allHabits, habits, dayLogs, selectedDate, tasks, nowTaskId, skips, note, ghostHabits = [], isFuture = false, isToday = false, isFinished = false, isFinishing = false, celebrations = true, motion = 'calm', isCurrentCard = false, isDeck = false, areaIndex = 0, onAreaWillFinish, onAreaFinishEnd, swipeTasks = false, reorderTasks = false, onLog, onToggle, onCreateHabit, onCreateTask, onCompleteTask, onUncompleteTask, onUpdateTask, onMoveTask, onRestoreSkip, onDeleteTask, onSaveAreaNote }: {
   area: Area; areas: Area[]; allHabits: Habit[]; habits: Habit[]; dayLogs: HabitLog[]; selectedDate: string; tasks: TrackingTask[]; skips: HabitSkip[]; note: string
   nowTaskId?: string
-  ghostHabits?: Habit[]; isFuture?: boolean; isToday?: boolean; isFinished?: boolean; isFinishing?: boolean; celebrations?: boolean; motion?: AppSettings['motion']; isCurrentCard?: boolean; isDeck?: boolean; areaIndex?: number; onAreaFinishEnd?: (areaId: string) => void; onSwipeArea?: (delta: number) => void; swipeTasks?: boolean; reorderTasks?: boolean
+  ghostHabits?: Habit[]; isFuture?: boolean; isToday?: boolean; isFinished?: boolean; isFinishing?: boolean; celebrations?: boolean; motion?: AppSettings['motion']; isCurrentCard?: boolean; isDeck?: boolean; areaIndex?: number; onAreaWillFinish?: (areaId: string) => void; onAreaFinishEnd?: (areaId: string) => void; swipeTasks?: boolean; reorderTasks?: boolean
   onLog: (habit: Habit, value: true | number, note: string, date?: string) => Promise<void>; onToggle: (habit: Habit, date?: string) => Promise<void>
   onCreateHabit: (habit: Habit) => Promise<Habit>; onCreateTask: (areaId: string, title: string, date?: string, habit?: Habit, options?: TaskOptions) => Promise<void>; onCompleteTask: (task: TrackingTask, value: true | number, note?: string) => Promise<void>; onUncompleteTask: (task: TrackingTask) => Promise<void>; onUpdateTask: (task: TrackingTask, patch: Partial<TrackingTask>) => Promise<void>; onMoveTask: (task: TrackingTask, areaId: string, position: number) => Promise<void>; onDeleteTask: (task: TrackingTask) => void; onSaveAreaNote: (areaId: string, content: string) => void
   onRestoreSkip: (skip: HabitSkip) => Promise<void>
@@ -609,19 +658,21 @@ function AreaSection({ area, areas, allHabits, habits, dayLogs, selectedDate, ta
   const [panel, setPanel] = useState<'task' | 'log' | 'edit' | null>(null)
   const [editingTask, setEditingTask] = useState<TrackingTask | null>(null)
   const [collapsed, setCollapsed] = useState(false)
-  const gesture = useRef<{ x: number; y: number } | null>(null)
   const areaTasks = tasks.filter((task) => task.areaId === area.id)
   const areaSkips = skips.filter((skip) => habits.some((habit) => habit.id === skip.habitId))
   const areaLogs = dayLogs.filter((log) => log.areaId === area.id)
   const skippedHabits = areaSkips.map((skip) => ({ skip, habit: habits.find((habit) => habit.id === skip.habitId) })).filter((item): item is { skip: HabitSkip; habit: Habit } => Boolean(item.habit))
   const areaDoneCount = areaTasks.filter((task) => task.completedAt).length + areaLogs.length
   const areaEntryCount = areaTasks.length + ghostHabits.length + areaLogs.length
-  return <section data-area-id={area.id} className={`area-section area-${area.color} ${isCurrentCard ? 'is-current' : ''} ${isFinishing ? 'is-finishing' : ''} ${isFinished ? 'is-finished' : ''}`} onAnimationEnd={(event) => { if (event.animationName === 'area-pull-away') onAreaFinishEnd?.(area.id) }} style={isDeck ? { zIndex: 5 - areaIndex } : undefined}
-    onPointerDown={(event) => { if (onSwipeArea && event.pointerType === 'mouse') gesture.current = { x: event.clientX, y: event.clientY } }}
-    onPointerUp={(event) => { if (event.pointerType !== 'mouse' || !onSwipeArea || !gesture.current) return; const dx = event.clientX - gesture.current.x; const dy = event.clientY - gesture.current.y; gesture.current = null; if (Math.abs(dx) > event.currentTarget.clientWidth * .4 && Math.abs(dx) > Math.abs(dy)) onSwipeArea(dx < 0 ? 1 : -1) }}
-    onPointerCancel={() => { gesture.current = null }}
-    onTouchStart={(event) => { if (onSwipeArea) gesture.current = { x: event.changedTouches[0]?.clientX ?? 0, y: event.changedTouches[0]?.clientY ?? 0 } }}
-    onTouchEnd={(event) => { if (!onSwipeArea || !gesture.current) return; const dx = (event.changedTouches[0]?.clientX ?? gesture.current.x) - gesture.current.x; const dy = (event.changedTouches[0]?.clientY ?? gesture.current.y) - gesture.current.y; gesture.current = null; if (Math.abs(dx) > event.currentTarget.clientWidth * .4 && Math.abs(dx) > Math.abs(dy)) onSwipeArea(dx < 0 ? 1 : -1) }}
+  const completeAreaTask = async (task: TrackingTask, value: true | number, taskNote?: string) => {
+    if (!task.completedAt && areaEntryCount > 0 && areaDoneCount === areaEntryCount - 1) onAreaWillFinish?.(area.id)
+    await onCompleteTask(task, value, taskNote)
+  }
+  const logAreaHabit = async (habit: Habit) => {
+    if (areaEntryCount > 0 && areaDoneCount === areaEntryCount - 1) onAreaWillFinish?.(area.id)
+    await onLog(habit, true, '', selectedDate)
+  }
+  return <section data-area-id={area.id} className={`area-section area-${area.color} ${isCurrentCard ? 'is-current' : ''} ${isFinishing ? 'is-finishing' : ''} ${isFinished ? 'is-finished' : ''}`} onAnimationEnd={(event) => { if (event.animationName === 'area-pull-away' || event.animationName === 'carousel-card-exit') onAreaFinishEnd?.(area.id) }} style={isDeck ? { zIndex: 5 - areaIndex } : undefined}
     onDragOver={(event) => event.preventDefault()}
     onDrop={(event) => { event.preventDefault(); try { const task = JSON.parse(event.dataTransfer.getData('application/cadence-task')) as TrackingTask; if (task.date === selectedDate) void onMoveTask(task, area.id, areaTasks.length) } catch { return } }}>
     <div className="area-heading"><button className="area-disclosure" aria-expanded={!collapsed} onClick={() => { setCollapsed((value) => !value); setPanel(null) }}><IconMark color={area.color} /><h2>{area.name}</h2><span className="area-count">{areaDoneCount}/{areaEntryCount}</span>{isFinished && <span className="area-done-mark">DONE</span>}<ChevronDown className={collapsed ? 'is-collapsed' : ''} size={16} /></button><div className="area-actions"><button className="btn btn-ghost btn-sm" onClick={() => setPanel(panel === 'log' ? null : 'log')}><Plus size={14} />Log</button><button className="btn btn-ghost btn-sm" onClick={() => setPanel(panel === 'task' ? null : 'task')}><ListTodo size={14} />Task</button></div></div>
@@ -629,7 +680,7 @@ function AreaSection({ area, areas, allHabits, habits, dayLogs, selectedDate, ta
     {panel === 'log' && <DirectLogPanel areaId={area.id} habits={habits} selectedDate={selectedDate} logs={dayLogs} onClose={() => setPanel(null)} onLog={onLog} onCreateHabit={onCreateHabit} />}
     {panel === 'task' && <TaskPanel areaId={area.id} areaName={area.name} areas={areas} allHabits={allHabits} habits={habits} selectedDate={selectedDate} onClose={() => setPanel(null)} onCreateTask={onCreateTask} onCreateHabit={onCreateHabit} />}
     {panel === 'edit' && editingTask && <TaskPanel areaId={area.id} areaName={area.name} areas={areas} allHabits={allHabits} habits={habits} selectedDate={selectedDate} existingTask={editingTask} onClose={() => { setPanel(null); setEditingTask(null) }} onCreateTask={onCreateTask} onUpdateTask={onUpdateTask} onDeleteTask={(task) => { onDeleteTask(task); setPanel(null); setEditingTask(null) }} onCreateHabit={onCreateHabit} />}
-    {(areaTasks.length > 0 || areaLogs.length > 0 || ghostHabits.length > 0) && <div className="daily-entry-list">{areaTasks.map((task, index) => <TrackingTaskRow key={task.id} task={task} habit={habits.find((habit) => habit.id === task.habitId)} areaId={area.id} index={index} isNow={task.id === nowTaskId} canComplete={!isFuture} swipeEnabled={swipeTasks} reorderEnabled={reorderTasks} onComplete={onCompleteTask} onUncomplete={onUncompleteTask} onMove={onMoveTask} onOpenEdit={() => { setEditingTask(task); setPanel('edit') }} onDelete={onDeleteTask} />)}{areaLogs.map((log) => <DirectLogRow key={log.id} log={log} habit={habits.find((habit) => habit.id === log.habitId)} date={selectedDate} canEdit={!isFuture} onLog={onLog} onToggle={onToggle} />)}{ghostHabits.map((habit) => <div className="habit-row ghost-row" key={habit.id}><button className="habit-check" type="button" disabled={isFuture} aria-label={`Log ${habit.name}`} onClick={() => void onLog(habit, true, '', selectedDate)}><Check size={14} /></button><div className="habit-row-main"><div className="habit-row-title">{habit.name}<span className="tag">HABIT</span></div><p className="habit-row-description">Not planned today</p></div><button className="icon-button ghost-add" type="button" aria-label={`Plan ${habit.name}`} onClick={() => void onCreateTask(area.id, habit.name, selectedDate, habit)}><Plus size={18} /></button></div>)}</div>}
+    {(areaTasks.length > 0 || areaLogs.length > 0 || ghostHabits.length > 0) && <div className="daily-entry-list">{areaTasks.map((task, index) => <TrackingTaskRow key={task.id} task={task} habit={habits.find((habit) => habit.id === task.habitId)} areaId={area.id} index={index} isNow={task.id === nowTaskId} canComplete={!isFuture} swipeEnabled={swipeTasks} reorderEnabled={reorderTasks} onComplete={completeAreaTask} onUncomplete={onUncompleteTask} onMove={onMoveTask} onOpenEdit={() => { setEditingTask(task); setPanel('edit') }} onDelete={onDeleteTask} />)}{areaLogs.map((log) => <DirectLogRow key={log.id} log={log} habit={habits.find((habit) => habit.id === log.habitId)} date={selectedDate} canEdit={!isFuture} onLog={onLog} onToggle={onToggle} />)}{ghostHabits.map((habit) => <div className="habit-row ghost-row" key={habit.id}><button className="habit-check" type="button" disabled={isFuture} aria-label={`Log ${habit.name}`} onClick={() => void logAreaHabit(habit)}><Check size={14} /></button><div className="habit-row-main"><div className="habit-row-title">{habit.name}<span className="tag">HABIT</span></div><p className="habit-row-description">Not planned today</p></div><button className="icon-button ghost-add" type="button" aria-label={`Plan ${habit.name}`} onClick={() => void onCreateTask(area.id, habit.name, selectedDate, habit)}><Plus size={18} /></button></div>)}</div>}
     {skippedHabits.length > 0 && <div className="skipped-block"><div className="subsection-heading"><span>Skipped today</span><span>{skippedHabits.length}</span></div><div className="habit-list">{skippedHabits.map(({ skip, habit }) => <div className="skipped-row" key={skip.id}><span>{habit.name}</span><button className="btn btn-ghost btn-sm" type="button" onClick={() => void onRestoreSkip(skip)}>Add back</button></div>)}</div></div>}
     <AreaNote areaId={area.id} initialValue={note} onSave={onSaveAreaNote} />
     </div>}
@@ -1002,6 +1053,7 @@ function ManagePage({ data, onRefresh, onAddArea, onSettings, onMessage, user, a
   const [areaName, setAreaName] = useState('')
   const [editingArea, setEditingArea] = useState<string | null>(null)
   const [addingHabitTo, setAddingHabitTo] = useState<string | null>(null)
+  const pixelPack = (data.settings.stylePack ?? 'pixel-cream') === 'pixel-cream' || data.settings.stylePack === 'pixel-charcoal'
   const [editingHabit, setEditingHabit] = useState<string | null>(null)
   const [showArchived, setShowArchived] = useState(false)
   const [draggedArea, setDraggedArea] = useState<string | null>(null)
@@ -1058,9 +1110,9 @@ function ManagePage({ data, onRefresh, onAddArea, onSettings, onMessage, user, a
       </section>)}</div>
       <form className="manage-add-area" onSubmit={(event) => { event.preventDefault(); if (areaName.trim()) { void onAddArea(areaName); setAreaName('') } }}><input className="input input-sm" value={areaName} onChange={(event) => setAreaName(event.target.value)} placeholder="New area" aria-label="New area name" /><button className="btn btn-ghost btn-sm" disabled={!areaName.trim()}><Plus size={14} />Add area</button></form>
     </section>
-    <section className="manage-section preferences-section"><div className="section-heading"><div><h2>Appearance</h2><p>Choose a theme, accent, and style pack. Changes apply immediately.</p></div></div>
-      <div className="theme-choices" role="group" aria-label="Color theme">{([{ id: 'system', label: 'System', icon: <Monitor size={15} /> }, { id: 'light', label: 'Light', icon: <Sun size={15} /> }, { id: 'dark', label: 'Dark', icon: <Moon size={15} /> }] as const).map(({ id, label, icon }) => <button className={`theme-option ${data.settings.theme === id ? 'selected' : ''}`} aria-pressed={data.settings.theme === id} key={id} onClick={() => void onSettings({ theme: id })}>{icon}{label}</button>)}</div>
-      <div className="accent-choices" role="group" aria-label="Accent color">{ACCENTS.map((accent) => <button key={accent.id} className={`accent-choice accent-${accent.id} ${data.settings.accent === accent.id ? 'selected' : ''}`} aria-label={`${accent.label} accent`} aria-pressed={data.settings.accent === accent.id} onClick={() => void onSettings({ accent: accent.id })}><span />{accent.label}</button>)}</div>
+    <section className="manage-section preferences-section"><div className="section-heading"><div><h2>Appearance</h2><p>{pixelPack ? 'Choose a theme, accent, and style pack. Changes apply immediately.' : 'This style pack has a fixed theme and accent. Switch to a Pixel pack to customize them.'}</p></div></div>
+      <div className="theme-choices" role="group" aria-label="Color theme">{([{ id: 'system', label: 'System', icon: <Monitor size={15} /> }, { id: 'light', label: 'Light', icon: <Sun size={15} /> }, { id: 'dark', label: 'Dark', icon: <Moon size={15} /> }] as const).map(({ id, label, icon }) => <button className={`theme-option ${data.settings.theme === id ? 'selected' : ''}`} aria-pressed={data.settings.theme === id} disabled={!pixelPack} title={!pixelPack ? 'Color theme is fixed by this style pack' : undefined} key={id} onClick={() => void onSettings({ theme: id })}>{icon}{label}</button>)}</div>
+      <div className="accent-choices" role="group" aria-label="Accent color">{ACCENTS.map((accent) => <button key={accent.id} className={`accent-choice accent-${accent.id} ${data.settings.accent === accent.id ? 'selected' : ''}`} aria-label={`${accent.label} accent`} aria-pressed={data.settings.accent === accent.id} disabled={!pixelPack} title={!pixelPack ? 'Accent is fixed by this style pack' : undefined} onClick={() => void onSettings({ accent: accent.id })}><span />{accent.label}</button>)}</div>
       <div className="preference-row style-pack-row"><div><strong>Style pack</strong><small>Color, border and type change; layout stays the same.</small></div><div className="style-pack-options" role="group" aria-label="Style pack">{([['pixel-cream', 'Pixel cream'], ['pixel-charcoal', 'Pixel charcoal'], ['terminal-blue', 'Terminal blue'], ['midnight-arcade', 'Midnight arcade'], ['blueprint', 'Blueprint'], ['sticker-pop', 'Sticker pop'], ['handheld-green', 'Handheld green']] as const).map(([id, label]) => <button key={id} type="button" className={`btn btn-xs ${((data.settings.stylePack ?? 'pixel-cream') === id) ? 'btn-primary' : 'btn-ghost'}`} aria-pressed={(data.settings.stylePack ?? 'pixel-cream') === id} onClick={() => void onSettings({ stylePack: id })}>{label}</button>)}</div></div>
       <div className="preference-row"><div><strong>App icon</strong><small>Wave mark · current accent</small></div><span className="app-icon-preview"><CadenceMark /></span></div>
       <div className="preference-row"><div><strong>Motion</strong><small>Short transitions never delay input. Reduce Motion starts in Off.</small></div><div className="join" role="group" aria-label="Motion preference">{(['off', 'calm', 'lively'] as const).map((motion) => <button key={motion} className={`join-item btn btn-sm ${data.settings.motion === motion ? 'btn-primary' : 'btn-ghost'}`} aria-pressed={data.settings.motion === motion} onClick={() => void onSettings({ motion })}>{motion[0]!.toUpperCase() + motion.slice(1)}</button>)}</div></div>
