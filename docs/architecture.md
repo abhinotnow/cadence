@@ -40,7 +40,7 @@ Absence of a log is interpreted from the schedule. Daily and selected-day habits
 - `src/data/database.ts` owns IndexedDB setup, reads, writes, deletes, and setup completion. UI components do not construct database transactions.
 - `src/data/vault.ts` encrypts version 1 `.cadence` snapshots with PBKDF2-SHA-256 and AES-256-GCM using Web Crypto. The file includes a stable vault ID, records, settings and deletion tombstones. A different vault requires explicit replacement; same-vault conflicts are shown before apply, and import is gated on downloading a pre-import backup.
 - `src/data/supabase.ts` creates a client only when the public project URL and publishable key are configured.
-- `src/data/sync.ts` is called only by the explicit legacy migration action. It merges local and old remote records by stable IDs or their unique habit/date keys, carries deletion tombstones, then creates an encrypted local backup. It is not connected to app edits, foregrounding, or Realtime.
+- `src/data/sync.ts` reads the old remote snapshot only for the explicit legacy migration action. It merges it with local records by stable IDs or their unique habit/date keys and carries deletion tombstones. The old account is never written; the merged records are stored on-device and then encrypted into a local backup.
 - `src/domain/dates.ts` contains local calendar-date helpers. Date keys use `YYYY-MM-DD` and avoid UTC shifting a user's selected day.
 - `src/domain/metrics.ts` derives reporting windows, per-habit consistency, target counts, and chart ranges from stored logs. It does not persist derived values.
 - `src/App.tsx` composes setup, Today, Metrics, and Manage. User actions save through the data module, refresh the loaded records, and update the relevant screen.

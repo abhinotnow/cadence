@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Area, AreaDayNote, Habit, HabitSkip, SyncSnapshot, SyncTombstone } from '../domain/types'
-import { applySyncSnapshot, loadSyncSnapshot, saveLastSyncedAt } from './database'
+import { applySyncSnapshot, loadSyncSnapshot } from './database'
 
 type VersionedSnapshot = { payload: SyncSnapshot; revision: number }
 
@@ -63,30 +63,8 @@ async function readCloud(client: SupabaseClient, userId: string): Promise<Versio
   return { payload: { ...payload, skips: payload.skips ?? [] }, revision: Number(data.revision) }
 }
 
-export async function syncUserData(client: SupabaseClient, userId: string): Promise<number> {
-  for (let attempt = 0; attempt < 4; attempt += 1) {
-    const [local, remote] = await Promise.all([loadSyncSnapshot(), readCloud(client, userId)])
-    const merged = remote ? mergeSnapshots(local, remote.payload) : local
-    if (!remote) {
-      const { error } = await client.from('cadence_snapshots').insert({ user_id: userId, payload: merged, revision: 1 })
-      if (error?.code === '23505') continue
-      if (error) throw error
-      await applySyncSnapshot(merged)
-      await saveLastSyncedAt(Date.now())
-      return 1
-    }
-    const nextRevision = remote.revision + 1
-    const { data, error } = await client.from('cadence_snapshots')
-      .update({ payload: merged, revision: nextRevision, updated_at: new Date().toISOString() })
-      .eq('user_id', userId)
-      .eq('revision', remote.revision)
-      .select('revision')
-      .maybeSingle()
-    if (error) throw error
-    if (!data) continue
-    await applySyncSnapshot(merged)
-    await saveLastSyncedAt(Date.now())
-    return Number(data.revision)
-  }
-  throw new Error('Another device synced at the same time. Tap Sync now to try again.')
+export async function migrateLegacyAccountData(client: SupabaseClient, userId: string): Promise<void> {
+  const [local, remote] = await Promise.all([loadSyncSnapshot(), readCloud(client, userId)])
+  const merged = remote ? mergeSnapshots(local, remote.payload) : local
+  await applySyncSnapshot(merged)
 }

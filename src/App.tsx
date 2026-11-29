@@ -11,7 +11,7 @@ import {
 } from './data/database'
 import { decryptVault, downloadVault, encryptVault } from './data/vault'
 import { cloudSyncConfigured, supabase } from './data/supabase'
-import { syncUserData } from './data/sync'
+import { migrateLegacyAccountData } from './data/sync'
 import { formatDate, shiftDate, todayKey } from './domain/dates'
 import { isHabitScheduledOn, weekStart, formatTarget } from './domain/habits'
 import { dateRange, monthLabel, summarizeHabit, valueLabel, type MetricPeriod } from './domain/metrics'
@@ -92,7 +92,7 @@ export default function App() {
       setSyncError('')
       setMessage('')
       try {
-        await syncUserData(supabase, userId)
+        await migrateLegacyAccountData(supabase, userId)
         await refresh()
         setMessage('Legacy account records are now on this device')
       } catch (cause) {

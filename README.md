@@ -11,7 +11,7 @@ npm run dev
 
 Open the localhost URL printed by Vite on your laptop. For an iPhone preview on the same Wi-Fi, open the laptop's local network address and Vite port in Safari. That is useful for layout review; install and offline PWA behavior should be checked on an HTTPS preview deployment.
 
-The habit tracker saves locally in IndexedDB and works offline. Cadence has no required account or routine cloud sync. Existing users with an older Supabase snapshot can use the one-time account migration in Manage to merge it onto this device and download an encrypted backup; see [`docs/legacy-account-migration.md`](./docs/legacy-account-migration.md). Use **Manage → Vault backup and transfer** for ongoing passphrase-encrypted `.cadence` backups and manual transfer. Same-vault files merge distinct records and let you review conflicts. A different vault requires explicit replacement, gated by a backup of current data.
+The habit tracker saves locally in IndexedDB and works offline. Cadence has no required account or routine cloud sync. Existing users with an older Supabase snapshot can use the one-time, read-only account migration in Manage to merge it onto this device and download an encrypted backup; see [`docs/legacy-account-migration.md`](./docs/legacy-account-migration.md). Use **Manage → Vault backup and transfer** for ongoing passphrase-encrypted `.cadence` backups and manual transfer. Same-vault files merge distinct records and let you review conflicts. A different vault requires explicit replacement, gated by a backup of current data.
 
 The app uses IndexedDB database `cadence-habits` and upgrades its schema in place. It does not clear the database on startup.
 
