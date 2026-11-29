@@ -267,12 +267,14 @@ h3 { font-size: 18px; font-weight: 700; }
 .carousel-dots button.selected { background: var(--pixel-accent); }
 .area-list-cards .area-content { max-height: 410px; overflow: auto; }
 .area-list-deck { position: relative; display: block; min-height: 400px; margin: 10px 6px 0; overflow: hidden; touch-action: pan-y; }
-.area-list-deck .area-section { position: absolute; inset: 0 auto auto 0; width: 100%; min-height: 360px; margin: 0; padding: 0 0 8px; overflow: hidden; touch-action: pan-y; user-select: none; transition: transform 320ms steps(4), opacity 320ms steps(4); }
-.area-list-deck .area-section:nth-child(2) { transform: translateY(16px) scale(.97); opacity: .78; pointer-events: none; }
-.area-list-deck .area-section:nth-child(3) { transform: translateY(32px) scale(.94); opacity: .56; pointer-events: none; }
-.area-list-deck.is-swiping-left .area-section:first-child { transform: translate(-115%, -12px) rotate(-5deg) !important; opacity: 0; }
-.area-list-deck.is-swiping-right .area-section:first-child { transform: translate(115%, -12px) rotate(5deg) !important; opacity: 0; }
-.area-list-deck .area-section:first-child { transition: transform 280ms cubic-bezier(.2,.75,.25,1), opacity 220ms ease; }
+.area-list-deck .area-section { position: absolute; inset: 0 auto auto 0; width: 100%; min-height: 360px; margin: 0; padding: 0 0 8px; overflow: hidden; touch-action: pan-y; user-select: none; transition: transform 300ms cubic-bezier(.16,1,.3,1), opacity 220ms ease; }
+.area-list-deck .area-section:nth-child(2) { transform: translateY(16px) scale(.97); opacity: 1; pointer-events: none; }
+.area-list-deck .area-section:nth-child(3) { transform: translateY(32px) scale(.94); opacity: 1; pointer-events: none; }
+.area-list-deck .area-section.is-deck-exiting-left { transform: translate3d(-115%, -12px, 0) rotate(-5deg) !important; opacity: 0; transition: transform 300ms cubic-bezier(.16,1,.3,1), opacity 220ms ease; }
+.area-list-deck .area-section.is-deck-exiting-right { transform: translate3d(115%, -12px, 0) rotate(5deg) !important; opacity: 0; transition: transform 300ms cubic-bezier(.16,1,.3,1), opacity 220ms ease; }
+.area-list-deck .area-section:first-child { transition: transform 300ms cubic-bezier(.16,1,.3,1), opacity 220ms ease; }
+.area-list-deck:has(.daily-task-row.is-pointer-dragging) .area-section { pointer-events: none; }
+.area-list-deck:has(.daily-task-row.is-pointer-dragging) .daily-task-row:not(.is-pointer-dragging) { pointer-events: auto; }
 .area-list-deck.is-dragging .area-section:first-child { transition: none !important; will-change: transform; }
 .area-list-deck .area-content { overflow: auto; max-height: 285px; }
 .area-list-deck .habit-row, .area-list-deck .daily-task-row { min-height: 54px; }
