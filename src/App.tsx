@@ -1,19 +1,21 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
   Activity, Archive, BarChart3, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight,
-  ListTodo, Monitor, Moon, NotebookPen, Plus, Settings2, Sun, X,
+  Download, KeyRound, ListTodo, Monitor, Moon, NotebookPen, Plus, Settings2, Sun, Upload, X,
 } from 'lucide-react'
 import type { User } from '@supabase/supabase-js'
 import {
   completeSetup, deleteLog, deleteTask, getLastSyncedAt, loadAppData, newId,
   deleteHabitSkip, LOCAL_DATA_CHANGE_EVENT, saveArea, saveAreaNote, saveHabit, saveLog, saveSettings, saveTask,
+  applyVaultSnapshot, loadVaultSnapshot,
 } from './data/database'
+import { decryptVault, downloadVault, encryptVault } from './data/vault'
 import { cloudSyncConfigured, supabase } from './data/supabase'
 import { syncUserData } from './data/sync'
 import { formatDate, shiftDate, todayKey } from './domain/dates'
 import { isHabitScheduledOn, weekStart, formatTarget } from './domain/habits'
 import { dateRange, monthLabel, summarizeHabit, valueLabel, type MetricPeriod } from './domain/metrics'
-import type { AccentColor, AppData, AppSettings, Area, AreaColor, Habit, HabitLog, HabitSchedule, HabitSkip, HabitTarget, TrackingTask } from './domain/types'
+import type { AccentColor, AppData, AppSettings, Area, AreaColor, Habit, HabitLog, HabitSchedule, HabitSkip, HabitTarget, TrackingTask, VaultSnapshot } from './domain/types'
 
 type Page = 'today' | 'metrics' | 'manage'
 type ThemeChoice = AppSettings['theme']
@@ -195,9 +197,9 @@ export default function App() {
 
   const createHabit = async (habit: Habit) => { await saveHabit(habit); await refresh(); return habit }
   const restoreSkippedHabit = async (skip: HabitSkip) => { await deleteHabitSkip(skip.id); await refresh(); setMessage('Added back to today') }
-  const createTask = async (habit: Habit, title: string, date = selectedDate) => {
-    const taskTitle = title.trim() || habit.name
-    await saveTask({ id: newId(), areaId: habit.areaId, habitId: habit.id, date, title: taskTitle, createdAt: Date.now() })
+  const createTask = async (areaId: string, title: string, date = selectedDate, habit?: Habit) => {
+    const taskTitle = title.trim() || habit?.name || 'Task'
+    await saveTask({ id: newId(), areaId, ...(habit ? { habitId: habit.id } : {}), date, title: taskTitle, createdAt: Date.now() })
     setMessage(`${taskTitle} added`)
     await refresh()
   }
@@ -334,7 +336,7 @@ function TodayPage({ data, selectedDate, setSelectedDate, onLog, onToggle, onCre
   data: AppData; selectedDate: string; setSelectedDate: (date: string) => void
   onLog: (habit: Habit, value: true | number, note: string, date?: string) => Promise<void>
   onToggle: (habit: Habit, date?: string) => Promise<void>; onCreateHabit: (habit: Habit) => Promise<Habit>
-  onCreateTask: (habit: Habit, title: string, date?: string) => Promise<void>; onCompleteTask: (task: TrackingTask, value: true | number, note?: string) => Promise<void>; onUncompleteTask: (task: TrackingTask) => Promise<void>; onDeleteTask: (task: TrackingTask) => void
+  onCreateTask: (areaId: string, title: string, date?: string, habit?: Habit) => Promise<void>; onCompleteTask: (task: TrackingTask, value: true | number, note?: string) => Promise<void>; onUncompleteTask: (task: TrackingTask) => Promise<void>; onDeleteTask: (task: TrackingTask) => void
   onRestoreSkip: (skip: HabitSkip) => Promise<void>
   onSaveAreaNote: (areaId: string, content: string) => void
 }) {
@@ -342,11 +344,12 @@ function TodayPage({ data, selectedDate, setSelectedDate, onLog, onToggle, onCre
   const dayLogs = data.logs.filter((log) => log.date === selectedDate)
   const dayTasks = data.tasks.filter((task) => task.date === selectedDate)
   const daySkips = data.skips.filter((skip) => skip.date === selectedDate)
+  const loggedHabits = new Set([...dayLogs.map((log) => log.habitId), ...dayTasks.filter((task) => task.completedAt && task.habitId).map((task) => task.habitId!)])
   const visibleAreas = data.areas.filter((area) => !area.archivedAt || dayLogs.some((log) => log.areaId === area.id) || dayTasks.some((task) => task.areaId === area.id) || daySkips.some((skip) => data.habits.find((habit) => habit.id === skip.habitId)?.areaId === area.id) || data.areaNotes.some((note) => note.areaId === area.id && note.date === selectedDate))
   const heading = isToday ? 'Today' : formatDate(selectedDate, { weekday: 'long' })
   return <>
     <section className="today-heading"><div className="heading-line"><div><h1>{heading}</h1><p className="date-line">{formatDate(selectedDate)}</p></div><div className="date-actions"><button className="icon-button" aria-label="Previous day" onClick={() => setSelectedDate(shiftDate(selectedDate, -1))}><ChevronLeft size={18} /></button><label className="date-picker-label" aria-label="Choose date"><CalendarDays size={15} /><input type="date" aria-label="Choose date" max={todayKey()} value={selectedDate} onChange={(event) => event.target.value && setSelectedDate(event.target.value)} /></label><button className="icon-button" aria-label="Next day" disabled={selectedDate >= todayKey()} onClick={() => setSelectedDate(shiftDate(selectedDate, 1))}><ChevronRight size={18} /></button>{!isToday && <button className="btn btn-ghost btn-sm" onClick={() => setSelectedDate(todayKey())}>Today</button>}</div></div>
-      <div className="day-summary"><span>{new Set([...dayLogs.map((log) => log.habitId), ...dayTasks.filter((task) => task.completedAt).map((task) => task.habitId)]).size || 'No'} {new Set([...dayLogs.map((log) => log.habitId), ...dayTasks.filter((task) => task.completedAt).map((task) => task.habitId)]).size === 1 ? 'habit' : 'habits'} logged</span><span className="summary-divider" /><span>{visibleAreas.length} {visibleAreas.length === 1 ? 'area' : 'areas'}</span></div>
+      <div className="day-summary"><span>{loggedHabits.size || 'No'} {loggedHabits.size === 1 ? 'habit' : 'habits'} logged</span><span className="summary-divider" /><span>{visibleAreas.length} {visibleAreas.length === 1 ? 'area' : 'areas'}</span></div>
     </section>
     <div className="area-list">{visibleAreas.map((area) => {
       const habits = data.habits.filter((habit) => habit.areaId === area.id && !habit.archivedAt)
@@ -362,7 +365,7 @@ function TodayPage({ data, selectedDate, setSelectedDate, onLog, onToggle, onCre
 function AreaSection({ area, habits, dayLogs, selectedDate, tasks, skips, note, onLog, onToggle, onCreateHabit, onCreateTask, onCompleteTask, onUncompleteTask, onRestoreSkip, onDeleteTask, onSaveAreaNote }: {
   area: Area; habits: Habit[]; dayLogs: HabitLog[]; selectedDate: string; tasks: TrackingTask[]; skips: HabitSkip[]; note: string
   onLog: (habit: Habit, value: true | number, note: string, date?: string) => Promise<void>; onToggle: (habit: Habit, date?: string) => Promise<void>
-  onCreateHabit: (habit: Habit) => Promise<Habit>; onCreateTask: (habit: Habit, title: string, date?: string) => Promise<void>; onCompleteTask: (task: TrackingTask, value: true | number, note?: string) => Promise<void>; onUncompleteTask: (task: TrackingTask) => Promise<void>; onDeleteTask: (task: TrackingTask) => void; onSaveAreaNote: (areaId: string, content: string) => void
+  onCreateHabit: (habit: Habit) => Promise<Habit>; onCreateTask: (areaId: string, title: string, date?: string, habit?: Habit) => Promise<void>; onCompleteTask: (task: TrackingTask, value: true | number, note?: string) => Promise<void>; onUncompleteTask: (task: TrackingTask) => Promise<void>; onDeleteTask: (task: TrackingTask) => void; onSaveAreaNote: (areaId: string, content: string) => void
   onRestoreSkip: (skip: HabitSkip) => Promise<void>
 }) {
   const [panel, setPanel] = useState<'task' | 'log' | null>(null)
@@ -371,7 +374,7 @@ function AreaSection({ area, habits, dayLogs, selectedDate, tasks, skips, note, 
   const areaSkips = skips.filter((skip) => habits.some((habit) => habit.id === skip.habitId))
   const areaLogs = dayLogs.filter((log) => log.areaId === area.id)
   const skippedHabits = areaSkips.map((skip) => ({ skip, habit: habits.find((habit) => habit.id === skip.habitId) })).filter((item): item is { skip: HabitSkip; habit: Habit } => Boolean(item.habit))
-  const loggedCount = new Set([...dayLogs.filter((log) => log.areaId === area.id).map((log) => log.habitId), ...areaTasks.filter((task) => task.completedAt).map((task) => task.habitId)]).size
+  const loggedCount = new Set([...dayLogs.filter((log) => log.areaId === area.id).map((log) => log.habitId), ...areaTasks.filter((task) => task.completedAt && task.habitId).map((task) => task.habitId!)]).size
   return <section className="area-section">
     <div className="area-heading"><button className="area-disclosure" aria-expanded={!collapsed} onClick={() => { setCollapsed((value) => !value); setPanel(null) }}><IconMark color={area.color} /><h2>{area.name}</h2><span className="area-count">{loggedCount}</span><ChevronDown className={collapsed ? 'is-collapsed' : ''} size={16} /></button><div className="area-actions"><button className="btn btn-ghost btn-sm" onClick={() => setPanel(panel === 'log' ? null : 'log')}><Plus size={14} />Log</button><button className="btn btn-ghost btn-sm" onClick={() => setPanel(panel === 'task' ? null : 'task')}><ListTodo size={14} />Task</button></div></div>
     {!collapsed && <div className="area-content">
@@ -379,7 +382,6 @@ function AreaSection({ area, habits, dayLogs, selectedDate, tasks, skips, note, 
     {panel === 'task' && <TaskPanel areaId={area.id} habits={habits} tasks={areaTasks} selectedDate={selectedDate} onClose={() => setPanel(null)} onCreateTask={onCreateTask} onCreateHabit={onCreateHabit} onDeleteTask={onDeleteTask} />}
     {(areaTasks.length > 0 || areaLogs.length > 0) && <div className="daily-entry-list">{areaTasks.map((task) => <TrackingTaskRow key={task.id} task={task} habit={habits.find((habit) => habit.id === task.habitId)} onComplete={onCompleteTask} onUncomplete={onUncompleteTask} onDelete={onDeleteTask} />)}{areaLogs.map((log) => <DirectLogRow key={log.id} log={log} habit={habits.find((habit) => habit.id === log.habitId)} date={selectedDate} onLog={onLog} onToggle={onToggle} />)}</div>}
     {skippedHabits.length > 0 && <div className="skipped-block"><div className="subsection-heading"><span>Skipped today</span><span>{skippedHabits.length}</span></div><div className="habit-list">{skippedHabits.map(({ skip, habit }) => <div className="skipped-row" key={skip.id}><span>{habit.name}</span><button className="btn btn-ghost btn-sm" type="button" onClick={() => void onRestoreSkip(skip)}>Add back</button></div>)}</div></div>}
-    {areaTasks.filter((task) => !habits.some((habit) => habit.id === task.habitId)).map((task) => <div className="orphan-task" key={task.id}><span>Habit unavailable</span><button className="btn btn-ghost btn-xs" onClick={() => onDeleteTask(task)}>Remove</button></div>)}
     <AreaNote areaId={area.id} initialValue={note} onSave={onSaveAreaNote} />
     </div>}
   </section>
@@ -390,14 +392,14 @@ function TrackingTaskRow({ task, habit, onComplete, onUncomplete, onDelete }: {
   onUncomplete: (task: TrackingTask) => Promise<void>; onDelete: (task: TrackingTask) => void
 }) {
   const [editing, setEditing] = useState(false)
-  if (!habit) return <div className="daily-task-row"><span>{task.title}</span><span className="habit-status">Habit unavailable</span><button className="btn btn-ghost btn-xs" onClick={() => onDelete(task)}>Remove</button></div>
+  if (!habit) return <article className={`daily-task-row ${task.completedAt ? 'is-complete' : ''}`}><button type="button" className={`habit-check ${task.completedAt ? 'checked' : ''}`} aria-label={`${task.completedAt ? 'Undo' : 'Complete'} ${task.title}`} onClick={() => task.completedAt ? void onUncomplete(task) : void onComplete(task, true)}>{task.completedAt && <Check size={13} />}</button><div className="daily-task-copy"><strong>{task.title}</strong></div><button className="icon-button note-action daily-task-remove" title={`Remove ${task.title}`} aria-label={`Remove ${task.title}`} onClick={() => onDelete(task)}><X size={15} /></button></article>
   const toggle = () => {
     if (task.completedAt) void onUncomplete(task)
     else if (habit.tracking === 'number') setEditing(true)
     else void onComplete(task, true)
   }
   const taskLog = task.completedAt && typeof task.value === 'number' ? {
-    id: task.id, habitId: task.habitId, areaId: task.areaId, date: task.date, value: task.value,
+    id: task.id, habitId: habit.id, areaId: task.areaId, date: task.date, value: task.value,
     note: task.note ?? '', createdAt: task.createdAt, updatedAt: task.updatedAt ?? task.completedAt,
   } satisfies HabitLog : undefined
   const taskHasCustomName = task.title.toLocaleLowerCase() !== habit.name.toLocaleLowerCase()
@@ -457,23 +459,22 @@ function DirectLogPanel({ areaId, habits, selectedDate, logs, onClose, onLog, on
 
 function TaskPanel({ areaId, habits, tasks, selectedDate, onClose, onCreateTask, onCreateHabit, onDeleteTask }: {
   areaId: string; habits: Habit[]; tasks: TrackingTask[]; selectedDate: string; onClose: () => void
-  onCreateTask: (habit: Habit, title: string, date?: string) => Promise<void>; onCreateHabit: (habit: Habit) => Promise<Habit>; onDeleteTask: (task: TrackingTask) => void
+  onCreateTask: (areaId: string, title: string, date?: string, habit?: Habit) => Promise<void>; onCreateHabit: (habit: Habit) => Promise<Habit>; onDeleteTask: (task: TrackingTask) => void
 }) {
   const [selected, setSelected] = useState('')
   const [title, setTitle] = useState('')
   const [creating, setCreating] = useState(false)
   const pendingTasks = tasks.filter((task) => task.date === selectedDate)
   const selectedHabit = habits.find((habit) => habit.id === selected)
-  return <div className="action-panel"><div className="panel-heading"><strong>Plan a habit</strong><button className="icon-button" onClick={onClose} aria-label="Close"><X size={15} /></button></div>
-    <div className="task-panel-list"><h3>Tasks for this day</h3>{pendingTasks.length > 0 ? pendingTasks.map((task) => <div className="task-panel-item" key={task.id}><span>{task.title} <small>{habits.find((habit) => habit.id === task.habitId)?.name ?? 'Habit unavailable'}{task.completedAt ? ' · logged' : ''}</small></span><button className="btn btn-ghost btn-xs" type="button" onClick={() => onDeleteTask(task)}>Remove</button></div>) : <p className="task-panel-empty">No tasks planned for this day.</p>}</div>
+  return <div className="action-panel"><div className="panel-heading"><strong>Add a task</strong><button className="icon-button" onClick={onClose} aria-label="Close"><X size={15} /></button></div>
+    <div className="task-panel-list"><h3>Tasks for this day</h3>{pendingTasks.length > 0 ? pendingTasks.map((task) => <div className="task-panel-item" key={task.id}><span>{task.title} <small>{habits.find((habit) => habit.id === task.habitId)?.name ?? 'Plain task'}{task.completedAt ? ' · done' : ''}</small></span><button className="btn btn-ghost btn-xs" type="button" onClick={() => onDeleteTask(task)}>Remove</button></div>) : <p className="task-panel-empty">No tasks planned for this day.</p>}</div>
     {!creating && <>
-      <label className="field"><span>Choose a habit</span><select className="select select-sm" value={selected} onChange={(event) => setSelected(event.target.value)}><option value="">Select habit</option>{habits.map((habit) => <option key={habit.id} value={habit.id}>{habit.name}</option>)}</select></label>
-      <label className="field"><span>Task name <small>optional</small></span><input className="input input-sm" value={title} onChange={(event) => setTitle(event.target.value)} placeholder={`e.g. ${selectedHabit?.name ?? 'Review lecture notes'}`} /></label>
-      {habits.length === 0 && <p className="empty-inline">Create a habit first; completed tasks are recorded in its history.</p>}
-      <div className="form-actions"><button className="btn btn-primary btn-sm" disabled={!selectedHabit} onClick={async () => { if (selectedHabit) await onCreateTask(selectedHabit, title, selectedDate); setTitle('') }}>Add task</button><button className="btn btn-ghost btn-sm" onClick={() => setCreating(true)}>Create a habit</button></div>
+      <label className="field"><span>Counts toward <small>optional</small></span><select className="select select-sm" value={selected} onChange={(event) => setSelected(event.target.value)}><option value="">No habit · stays out of Metrics</option>{habits.map((habit) => <option key={habit.id} value={habit.id}>{habit.name}</option>)}</select></label>
+      <label className="field"><span>Task name</span><input className="input input-sm" value={title} onChange={(event) => setTitle(event.target.value)} placeholder={`e.g. ${selectedHabit?.name ?? 'Review lecture notes'}`} required /></label>
+      <div className="form-actions"><button className="btn btn-primary btn-sm" disabled={!title.trim()} onClick={async () => { await onCreateTask(areaId, title, selectedDate, selectedHabit); setTitle('') }}>Add task</button><button className="btn btn-ghost btn-sm" onClick={() => setCreating(true)}>Create a habit</button></div>
     </>}
-    {creating && <HabitEditor areaId={areaId} position={habits.length} startsOn={selectedDate} onCancel={() => setCreating(false)} submitLabel="Create habit & task" onSave={async (habit) => { const saved = await onCreateHabit(habit); await onCreateTask(saved, title.trim() || saved.name, selectedDate); onClose() }} />}
-    <p className="panel-footnote">Tasks stay grouped under a habit. Completing each one records it in that habit’s history.</p>
+    {creating && <HabitEditor areaId={areaId} position={habits.length} startsOn={selectedDate} onCancel={() => setCreating(false)} submitLabel="Create habit & task" onSave={async (habit) => { const saved = await onCreateHabit(habit); await onCreateTask(areaId, title.trim() || saved.name, selectedDate, saved); onClose() }} />}
+    <p className="panel-footnote">Link a task to a habit when you want its completion included in habit history.</p>
   </div>
 }
 
@@ -685,8 +686,101 @@ function ManagePage({ data, onRefresh, onAddArea, onSettings, onMessage, user, a
       <div className="accent-choices" role="group" aria-label="Accent color">{ACCENTS.map((accent) => <button key={accent.id} className={`accent-choice accent-${accent.id} ${data.settings.accent === accent.id ? 'selected' : ''}`} aria-label={`${accent.label} accent`} aria-pressed={data.settings.accent === accent.id} onClick={() => void onSettings({ accent: accent.id })}><span />{accent.label}</button>)}</div>
       <div className="storage-status"><span className="local-indicator" />Saved on this device<span className="storage-separator">·</span>Works offline</div>
     </section>
+    <VaultSection onRefresh={onRefresh} onMessage={onMessage} />
     <AccountSection user={user} authReady={authReady} syncing={syncing} syncError={syncError} lastSyncedAt={lastSyncedAt} onSync={onSync} />
   </>
+}
+
+type VaultConflict = { id: string; label: string; local: string; incoming: string }
+
+function findVaultConflicts(local: VaultSnapshot, incoming: VaultSnapshot): VaultConflict[] {
+  const conflicts: VaultConflict[] = []
+  const compare = <T,>(collection: string, localItems: T[], incomingItems: T[], keyOf: (item: T) => string, labelOf: (item: T) => string) => {
+    const localByKey = new Map(localItems.map((item) => [keyOf(item), item]))
+    for (const item of incomingItems) {
+      const key = keyOf(item)
+      const current = localByKey.get(key)
+      if (current && JSON.stringify(current) !== JSON.stringify(item)) conflicts.push({ id: `${collection}:${key}`, label: labelOf(item), local: JSON.stringify(current, null, 2), incoming: JSON.stringify(item, null, 2) })
+    }
+  }
+  compare('areas', local.areas, incoming.areas, (item) => item.id, (item) => `Area · ${item.name}`)
+  compare('habits', local.habits, incoming.habits, (item) => item.id, (item) => `Habit · ${item.name}`)
+  compare('logs', local.logs, incoming.logs, (item) => `${item.habitId}:${item.date}`, (item) => `Habit log · ${item.date}`)
+  compare('tasks', local.tasks, incoming.tasks, (item) => item.id, (item) => `Task · ${item.title}`)
+  compare('skips', local.skips, incoming.skips, (item) => `${item.habitId}:${item.date}`, (item) => `Skipped habit · ${item.date}`)
+  compare('areaNotes', local.areaNotes, incoming.areaNotes, (item) => item.id, (item) => `Area note · ${item.date}`)
+  return conflicts
+}
+
+function VaultSection({ onRefresh, onMessage }: { onRefresh: () => Promise<void>; onMessage: (message: string) => void }) {
+  const [exportPassphrase, setExportPassphrase] = useState('')
+  const [exportConfirmation, setExportConfirmation] = useState('')
+  const [importPassphrase, setImportPassphrase] = useState('')
+  const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [incoming, setIncoming] = useState<VaultSnapshot | null>(null)
+  const [local, setLocal] = useState<VaultSnapshot | null>(null)
+  const [replace, setReplace] = useState(false)
+  const [choices, setChoices] = useState<Record<string, 'local' | 'incoming'>>({})
+  const [backupSaved, setBackupSaved] = useState(false)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const conflicts = incoming && local && !replace ? findVaultConflicts(local, incoming) : []
+
+  const exportBackup = async () => {
+    setBusy(true); setError('')
+    try {
+      const snapshot = await loadVaultSnapshot()
+      const file = await encryptVault(snapshot, exportPassphrase)
+      downloadVault(file, `cadence-${todayKey()}.cadence`)
+      setExportPassphrase(''); setExportConfirmation('')
+      onMessage('Encrypted vault backup created')
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not create the vault backup.') }
+    finally { setBusy(false) }
+  }
+
+  const reviewImport = async () => {
+    if (!selectedFile) return
+    setBusy(true); setError('')
+    try {
+      const decoded = await decryptVault(selectedFile, importPassphrase)
+      const current = await loadVaultSnapshot()
+      if (decoded.vaultId !== current.vaultId && !replace) throw new Error('This file belongs to a different vault. Select Replace this vault only if you intend to replace all data on this device.')
+      setIncoming(decoded); setLocal(current); setChoices({}); setBackupSaved(false)
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not read this vault file.') }
+    finally { setBusy(false) }
+  }
+
+  const createPreImportBackup = async () => {
+    if (!local) return
+    setBusy(true); setError('')
+    try {
+      const latest = await loadVaultSnapshot()
+      const file = await encryptVault(latest, importPassphrase)
+      downloadVault(file, `cadence-before-import-${todayKey()}.cadence`)
+      setBackupSaved(true)
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not create the pre-import backup.') }
+    finally { setBusy(false) }
+  }
+
+  const applyImport = async () => {
+    if (!incoming || !backupSaved || conflicts.some((item) => !choices[item.id])) return
+    setBusy(true); setError('')
+    try {
+      await applyVaultSnapshot(incoming, choices, replace)
+      setIncoming(null); setLocal(null); setSelectedFile(null); setImportPassphrase(''); setReplace(false)
+      await onRefresh()
+      onMessage(replace ? 'Vault replaced from encrypted backup' : 'Vault backup merged')
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not apply this vault file.') }
+    finally { setBusy(false) }
+  }
+
+  return <section className="manage-section vault-section"><div className="section-heading"><div><h2>Vault backup and transfer</h2><p>Encrypted files are the way to back up or move this vault between devices.</p></div><KeyRound size={17} aria-hidden="true" /></div>
+    <p className="vault-privacy">Your working data stays in this browser. A backup contains your records and is encrypted with your passphrase.</p>
+    <div className="vault-action-block"><h3>Create a backup</h3><div className="vault-fields"><label className="field"><span>Passphrase</span><input className="input input-sm" type="password" autoComplete="new-password" value={exportPassphrase} onChange={(event) => setExportPassphrase(event.target.value)} /></label><label className="field"><span>Confirm passphrase</span><input className="input input-sm" type="password" autoComplete="new-password" value={exportConfirmation} onChange={(event) => setExportConfirmation(event.target.value)} /></label></div><button className="btn btn-primary btn-sm" type="button" disabled={busy || exportPassphrase.length < 10 || exportPassphrase !== exportConfirmation} onClick={() => void exportBackup()}><Download size={14} />{busy ? 'Preparing…' : 'Download encrypted backup'}</button></div>
+    <div className="vault-action-block"><h3>Restore or transfer</h3><label className="field"><span>Backup file</span><input className="file-input file-input-sm" type="file" accept=".cadence,application/vnd.cadence.vault+json" onChange={(event) => { setSelectedFile(event.target.files?.[0] ?? null); setIncoming(null); setLocal(null); setBackupSaved(false); setError('') }} /></label><label className="field"><span>File passphrase</span><input className="input input-sm" type="password" autoComplete="current-password" value={importPassphrase} onChange={(event) => setImportPassphrase(event.target.value)} /></label><label className="vault-replace-option"><input className="checkbox checkbox-sm" type="checkbox" checked={replace} onChange={(event) => { setReplace(event.target.checked); setIncoming(null); setBackupSaved(false) }} /><span><strong>Replace this device's vault</strong><small>Use only when you intend to replace all local records. A different vault cannot merge into this one.</small></span></label><button className="btn btn-ghost btn-sm" type="button" disabled={busy || !selectedFile || !importPassphrase} onClick={() => void reviewImport()}><Upload size={14} />Review backup</button></div>
+    {incoming && local && <div className="vault-preview"><h3>{replace ? 'Replace preview' : 'Merge review'}</h3><p>{replace ? `This will replace this device's data with ${incoming.areas.length} areas, ${incoming.habits.length} habits, and ${incoming.tasks.length} tasks.` : `New records will be added. ${conflicts.length} records differ on both copies and need your choice.`}</p>{conflicts.map((conflict) => <fieldset className="vault-conflict" key={conflict.id}><legend>{conflict.label}</legend><div><pre><strong>This device</strong>{conflict.local}</pre><pre><strong>Backup file</strong>{conflict.incoming}</pre></div><div className="form-actions"><button type="button" className={`btn btn-sm ${choices[conflict.id] === 'local' ? 'btn-primary' : 'btn-ghost'}`} aria-pressed={choices[conflict.id] === 'local'} onClick={() => setChoices((value) => ({ ...value, [conflict.id]: 'local' }))}>Keep this device</button><button type="button" className={`btn btn-sm ${choices[conflict.id] === 'incoming' ? 'btn-primary' : 'btn-ghost'}`} aria-pressed={choices[conflict.id] === 'incoming'} onClick={() => setChoices((value) => ({ ...value, [conflict.id]: 'incoming' }))}>Use backup version</button></div></fieldset>)}<div className="vault-apply"><button className="btn btn-ghost btn-sm" type="button" disabled={busy || backupSaved} onClick={() => void createPreImportBackup()}><Download size={14} />{backupSaved ? 'Pre-import backup downloaded' : 'Download current vault backup'}</button><button className="btn btn-primary btn-sm" type="button" disabled={busy || !backupSaved || conflicts.some((item) => !choices[item.id])} onClick={() => void applyImport()}>{busy ? 'Applying…' : replace ? 'Replace vault' : 'Apply merge'}</button></div><small>Save the pre-import backup before applying the changes.</small></div>}
+    {error && <p className="form-error" role="alert">{error}</p>}
+  </section>
 }
 
 function scheduleLabel(schedule: HabitSchedule): string {

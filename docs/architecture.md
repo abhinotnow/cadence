@@ -17,14 +17,14 @@ src/data/database.ts → IndexedDB → AppData → Today and derived Metrics
                     src/data/sync.ts → Supabase snapshot
 ```
 
-A tracking task points to one habit and date. Completing it logs that habit for that date. Direct logging creates the same `HabitLog` without a task. A log's presence is the completion state; there is no separate negative log or completion flag.
+A tracking task points to an area and date and may optionally link to a habit. Plain tasks remain in Today and never enter Metrics. Completing a habit-linked task contributes to that habit's history. Direct logging creates a habit record without a task. A log's presence is the completion state; there is no separate negative log or completion flag.
 
 ## Domain records
 
 - `Area` groups habits and carries a stable ID, name, color, order, and optional archive date.
 - `Habit` belongs to an area. It has one tracking mode (`check` or `number`), an optional unit and target, a schedule, an effective start date, optional reference note, order, and optional archive date.
 - `HabitLog` points to a habit and area and stores a local calendar date, one check-off or numeric value, an optional note, and timestamps. There is at most one log per habit per date.
-- `TrackingTask` points to a habit and area on one planned date. The matching `HabitLog` determines whether the task is complete.
+- `TrackingTask` points to an area and one planned date, with an optional habit link. A plain task never contributes to habit Metrics.
 - `AreaDayNote` stores context for one area and date.
 - `AppSettings` stores theme, global accent, and setup completion.
 
@@ -35,6 +35,7 @@ Absence of a log is interpreted from the schedule. Daily and selected-day habits
 - `src/domain/types.ts` defines persisted records and settings.
 - `src/domain/habits.ts` defines schedule checks, target evaluation, and target formatting.
 - `src/data/database.ts` owns IndexedDB setup, reads, writes, deletes, and setup completion. UI components do not construct database transactions.
+- `src/data/vault.ts` encrypts version 1 `.cadence` snapshots with PBKDF2-SHA-256 and AES-256-GCM using Web Crypto. The file includes a stable vault ID, records, settings and deletion tombstones. A different vault requires explicit replacement; same-vault conflicts are shown before apply, and import is gated on downloading a pre-import backup.
 - `src/data/supabase.ts` creates a client only when the public project URL and publishable key are configured.
 - `src/data/sync.ts` merges local and remote records by stable IDs or their unique habit/date keys. Record timestamps choose the latest edit; tombstones propagate log and task deletion. Revision checks protect against simultaneous sync writes.
 - `src/domain/dates.ts` contains local calendar-date helpers. Date keys use `YYYY-MM-DD` and avoid UTC shifting a user's selected day.
@@ -50,11 +51,11 @@ Absence of a log is interpreted from the schedule. Daily and selected-day habits
 - **Stable measure per history:** after a habit has logs, its tracking mode and unit are locked. The user can rename the habit or create a new one when the measure changes.
 - **No negative log records:** a scheduled date without a log is derived from schedule and start date. This describes the record without treating absence as failure.
 - **No composite area score:** area metrics list habits separately because their units and meanings differ.
-- **Local-first storage:** laptop and iPhone data remain separate until the owner signs in and presses **Sync now**. Records with different IDs/dates merge; the later timestamp wins when the same record changed on both devices. Theme choices stay local.
-- **Fresh local database:** the new model uses `cadence-habits`. The previous `cadence-local` database is not migrated or deleted. This follows the owner's choice to start fresh while leaving the earlier data intact in the browser.
+- **Local-first storage:** IndexedDB remains the working store on each device. Encrypted vault files support manual backup and transfer. Optional Supabase account sync is still present temporarily for existing users and will be retired after a clear migration path is available.
+- **Preserve the current database:** upgrades keep using `cadence-habits`; schema changes are additive. The app does not clear existing stores on startup.
 
 ## Current limits
 
-- Export/restore is not implemented. Conflicting edits to the same record use last-update-wins; the app does not keep a version history for those conflicts.
+- Before applying an import, the browser initiates an encrypted backup download; the user must save that file to make it recoverable.
 - Goals, milestones, AI review, and broad progress assessment are not in the initial scope.
 - Weekly quota consistency counts each active calendar week in the selected range; future refinement may prorate partial weeks.

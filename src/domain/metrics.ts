@@ -48,7 +48,7 @@ function expectedCount(habit: Habit, start: string, end: string): number | null 
 
 export function summarizeHabit(habit: Habit, allLogs: HabitLog[], period: MetricPeriod, now = new Date(), allTasks: TrackingTask[] = []): MetricSummary {
   const taskLogs: HabitLog[] = allTasks.filter((task) => task.habitId === habit.id && task.completedAt && task.value !== undefined).map((task) => ({
-    id: `task:${task.id}`, habitId: task.habitId, areaId: task.areaId, date: task.date, value: task.value!, note: task.note ?? '',
+    id: `task:${task.id}`, habitId: habit.id, areaId: task.areaId, date: task.date, value: task.value!, note: task.note ?? '',
     createdAt: task.completedAt!, updatedAt: task.updatedAt ?? task.completedAt!, taskTitle: task.title,
   }))
   const habitLogs = [...allLogs.filter((log) => log.habitId === habit.id), ...taskLogs]

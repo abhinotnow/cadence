@@ -50,7 +50,7 @@ export type HabitLog = {
 export type TrackingTask = {
   id: string
   areaId: string
-  habitId: string
+  habitId?: string
   date: string
   title: string
   completedAt?: number
@@ -91,6 +91,7 @@ export type AppSettings = {
   theme: 'system' | 'light' | 'dark'
   accent: AccentColor
   setupComplete: boolean
+  vaultId?: string
 }
 
 export type AppData = {
@@ -101,4 +102,11 @@ export type AppData = {
   skips: HabitSkip[]
   areaNotes: AreaDayNote[]
   settings: AppSettings
+}
+
+export type VaultSnapshot = Pick<AppData, 'areas' | 'habits' | 'logs' | 'tasks' | 'skips' | 'areaNotes'> & {
+  vaultId: string
+  exportedAt: number
+  settings: Pick<AppSettings, 'theme' | 'accent' | 'setupComplete'>
+  tombstones: SyncTombstone[]
 }

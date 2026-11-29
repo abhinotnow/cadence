@@ -1,4 +1,4 @@
-import type { AppData, AppSettings, Area, AreaDayNote, Habit, HabitLog, HabitSkip, SyncSnapshot, TrackingTask } from '../domain/types'
+import type { AppData, AppSettings, Area, AreaDayNote, Habit, HabitLog, HabitSkip, SyncSnapshot, TrackingTask, VaultSnapshot } from '../domain/types'
 
 const DATABASE_NAME = 'cadence-habits'
 const DATABASE_VERSION = 4
@@ -109,12 +109,17 @@ export async function loadAppData(): Promise<AppData> {
     readStore<AreaDayNote>('areaNotes'),
     readStore<AppSettings>('settings'),
   ])
-  const settings = settingsRows[0] ?? { id: 'app', theme: 'system', accent: 'blue', setupComplete: false }
+  let settings = settingsRows[0] ?? { id: 'app', theme: 'system', accent: 'blue', setupComplete: false }
+  if (!settings.vaultId) {
+    settings = { ...settings, vaultId: makeId() }
+    await put('settings', settings)
+  }
   if (settingsRows.length === 0) await put('settings', settings)
+  if (typeof navigator !== 'undefined' && navigator.storage?.persist) void navigator.storage.persist().catch(() => false)
   const habitById = new Map(habits.map((habit) => [habit.id, habit]))
   const normalizedTasks = tasks.map((task) => {
     if (task.title) return task
-    const habit = habitById.get(task.habitId)
+    const habit = task.habitId ? habitById.get(task.habitId) : undefined
     const matchingLog = logs.find((log) => log.habitId === task.habitId && log.date === task.date)
     const migrated = {
       ...task,
@@ -141,7 +146,7 @@ export async function saveLog(log: HabitLog): Promise<void> { await put('logs', 
 export async function saveTask(task: TrackingTask): Promise<void> { await put('tasks', { ...task, updatedAt: task.updatedAt ?? task.createdAt }); notifyLocalDataChange() }
 export async function saveHabitSkip(skip: HabitSkip): Promise<void> { await put('habitSkips', { ...skip, updatedAt: Date.now() + 2 }); notifyLocalDataChange() }
 export async function saveAreaNote(note: AreaDayNote): Promise<void> { await put('areaNotes', { ...note, updatedAt: Date.now() }); notifyLocalDataChange() }
-export async function saveSettings(settings: AppSettings): Promise<void> { await put('settings', settings) }
+export async function saveSettings(settings: AppSettings): Promise<void> { await put('settings', settings); notifyLocalDataChange() }
 export async function deleteLog(id: string): Promise<void> {
   const db = await openDatabase()
   const tx = db.transaction(['logs', 'syncTombstones'], 'readwrite')
@@ -191,6 +196,62 @@ export async function loadSyncSnapshot(): Promise<SyncSnapshot> {
   return { areas, habits, logs, tasks, skips, areaNotes, tombstones }
 }
 
+export async function loadVaultSnapshot(): Promise<VaultSnapshot> {
+  const data = await loadAppData()
+  const tombstones = await readStore<SyncSnapshot['tombstones'][number]>('syncTombstones')
+  return { vaultId: data.settings.vaultId!, exportedAt: Date.now(), settings: { theme: data.settings.theme, accent: data.settings.accent, setupComplete: data.settings.setupComplete }, areas: data.areas, habits: data.habits, logs: data.logs, tasks: data.tasks, skips: data.skips, areaNotes: data.areaNotes, tombstones }
+}
+
+type VaultChoice = Record<string, 'local' | 'incoming'>
+
+export async function applyVaultSnapshot(snapshot: VaultSnapshot, choices: VaultChoice = {}, replace = false): Promise<void> {
+  const current = await loadVaultSnapshot()
+  if (!replace && snapshot.vaultId !== current.vaultId) throw new Error('This file belongs to a different vault. Choose Replace this vault to continue.')
+  const merge = <T,>(collection: string, local: T[], incoming: T[], keyOf: (item: T) => string): T[] => {
+    if (replace) return incoming
+    const records = new Map(local.map((item) => [keyOf(item), item]))
+    for (const item of incoming) {
+      const key = keyOf(item)
+      if (!records.has(key) || choices[`${collection}:${key}`] === 'incoming') records.set(key, item)
+    }
+    return [...records.values()]
+  }
+  const areas = merge('areas', current.areas, snapshot.areas, (item) => item.id)
+  const habits = merge('habits', current.habits, snapshot.habits, (item) => item.id)
+  const logs = merge('logs', current.logs, snapshot.logs, (item) => `${item.habitId}:${item.date}`)
+  const tasks = merge('tasks', current.tasks, snapshot.tasks, (item) => item.id)
+  const skips = merge('skips', current.skips, snapshot.skips, (item) => `${item.habitId}:${item.date}`)
+  const areaNotes = merge('areaNotes', current.areaNotes, snapshot.areaNotes, (item) => item.id)
+  const tombstonesById = new Map<string, SyncSnapshot['tombstones'][number]>()
+  for (const item of replace ? snapshot.tombstones : [...current.tombstones, ...snapshot.tombstones]) {
+    const previous = tombstonesById.get(item.id)
+    if (!previous || item.deletedAt > previous.deletedAt) tombstonesById.set(item.id, item)
+  }
+  const tombstones = [...tombstonesById.values()]
+  const deletedAfter = (collection: string, key: string) => tombstones.find((item) => item.collection === collection && item.key === key)?.deletedAt ?? -1
+  const liveLogs = logs.filter((item) => deletedAfter('logs', `${item.habitId}:${item.date}`) < item.updatedAt)
+  const liveTasks = tasks.filter((item) => deletedAfter('tasks', item.id) < (item.updatedAt ?? item.createdAt))
+  const liveSkips = skips.filter((item) => deletedAfter('skips', `${item.habitId}:${item.date}`) < item.updatedAt)
+  const settings = (await readStore<AppSettings>('settings'))[0] ?? { id: 'app' as const, theme: 'system' as const, accent: 'blue' as const, setupComplete: false }
+  const db = await openDatabase()
+  const tx = db.transaction(['areas', 'habits', 'logs', 'tasks', 'habitSkips', 'areaNotes', 'syncTombstones', 'syncState', 'settings'], 'readwrite')
+  const stores = ['areas', 'habits', 'logs', 'tasks', 'habitSkips', 'areaNotes', 'syncTombstones'] as const
+  if (replace) {
+    for (const name of stores) tx.objectStore(name).clear()
+    tx.objectStore('syncState').clear()
+  }
+  for (const item of areas) tx.objectStore('areas').put(item)
+  for (const item of habits) tx.objectStore('habits').put(item)
+  for (const item of liveLogs) tx.objectStore('logs').put(item)
+  for (const item of liveTasks) tx.objectStore('tasks').put(item)
+  for (const item of liveSkips) tx.objectStore('habitSkips').put(item)
+  for (const item of areaNotes) tx.objectStore('areaNotes').put(item)
+  for (const item of tombstones) tx.objectStore('syncTombstones').put(item)
+  tx.objectStore('settings').put({ ...settings, ...(replace ? snapshot.settings : {}), vaultId: snapshot.vaultId, setupComplete: replace ? snapshot.settings.setupComplete : settings.setupComplete || areas.length > 0 || habits.length > 0 })
+  await transactionDone(tx)
+  notifyLocalDataChange()
+}
+
 export async function applySyncSnapshot(snapshot: SyncSnapshot): Promise<void> {
   const settings = (await readStore<AppSettings>('settings'))[0] ?? { id: 'app', theme: 'system', accent: 'blue', setupComplete: false }
   const nextSettings = { ...settings, setupComplete: settings.setupComplete || snapshot.areas.length > 0 || snapshot.habits.length > 0 }
@@ -223,7 +284,8 @@ export async function createStarterAreas(names: string[]): Promise<void> {
 }
 
 export async function completeSetup(areas: Area[], habits: Habit[]): Promise<void> {
-  const settings: AppSettings = { id: 'app', theme: 'system', accent: 'blue', setupComplete: true }
+  const previousSettings = (await readStore<AppSettings>('settings'))[0]
+  const settings: AppSettings = { ...previousSettings, id: 'app', theme: previousSettings?.theme ?? 'system', accent: previousSettings?.accent ?? 'blue', setupComplete: true, vaultId: previousSettings?.vaultId ?? makeId() }
   const db = await openDatabase()
   const tx = db.transaction(['areas', 'habits', 'settings'], 'readwrite')
   for (const area of areas) tx.objectStore('areas').put({ ...area, updatedAt: Date.now() })
