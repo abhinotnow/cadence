@@ -1,5 +1,5 @@
 export type AreaColor = 'sage' | 'blue' | 'sand' | 'rose' | 'violet' | 'teal'
-export type AccentColor = 'blue' | 'lavender' | 'rose' | 'teal' | 'sand'
+export type AccentColor = 'orange' | 'blue' | 'lavender' | 'rose' | 'teal' | 'sand'
 export type MotionPreference = 'off' | 'calm' | 'lively'
 export type TodayView = 'list' | 'cards' | 'deck'
 

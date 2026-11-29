@@ -110,7 +110,7 @@ export async function loadAppData(): Promise<AppData> {
     readStore<AreaDayNote>('areaNotes'),
     readStore<AppSettings>('settings'),
   ])
-  let settings: AppSettings = settingsRows[0] ?? { id: 'app', theme: 'system', accent: 'blue', setupComplete: false, motion: 'calm', hapticsEnabled: true, dayBoundaryHour: 4, notificationsEnabled: false, reminders: [], todayView: 'list' }
+  let settings: AppSettings = settingsRows[0] ?? { id: 'app', theme: 'light', accent: 'orange', setupComplete: false, motion: 'calm', hapticsEnabled: true, dayBoundaryHour: 4, notificationsEnabled: false, reminders: [], todayView: 'list' }
   settings = { ...settings, motion: settings.motion ?? 'calm', hapticsEnabled: settings.hapticsEnabled ?? true, dayBoundaryHour: settings.dayBoundaryHour ?? 4, notificationsEnabled: settings.notificationsEnabled ?? false, reminders: settings.reminders ?? [], todayView: settings.todayView ?? 'list' }
   if (!settings.vaultId) {
     settings = { ...settings, vaultId: makeId() }
@@ -234,7 +234,7 @@ export async function applyVaultSnapshot(snapshot: VaultSnapshot, choices: Vault
   const liveLogs = logs.filter((item) => deletedAfter('logs', `${item.habitId}:${item.date}`) < item.updatedAt)
   const liveTasks = tasks.filter((item) => deletedAfter('tasks', item.id) < (item.updatedAt ?? item.createdAt))
   const liveSkips = skips.filter((item) => deletedAfter('skips', `${item.habitId}:${item.date}`) < item.updatedAt)
-  const settings = (await readStore<AppSettings>('settings'))[0] ?? { id: 'app' as const, theme: 'system' as const, accent: 'blue' as const, setupComplete: false }
+  const settings = (await readStore<AppSettings>('settings'))[0] ?? { id: 'app' as const, theme: 'light' as const, accent: 'orange' as const, setupComplete: false }
   const db = await openDatabase()
   const tx = db.transaction(['areas', 'habits', 'logs', 'tasks', 'habitSkips', 'areaNotes', 'syncTombstones', 'syncState', 'settings'], 'readwrite')
   const stores = ['areas', 'habits', 'logs', 'tasks', 'habitSkips', 'areaNotes', 'syncTombstones'] as const
@@ -255,7 +255,7 @@ export async function applyVaultSnapshot(snapshot: VaultSnapshot, choices: Vault
 }
 
 export async function applySyncSnapshot(snapshot: SyncSnapshot): Promise<void> {
-  const settings = (await readStore<AppSettings>('settings'))[0] ?? { id: 'app', theme: 'system', accent: 'blue', setupComplete: false, motion: 'calm', hapticsEnabled: true, dayBoundaryHour: 4, notificationsEnabled: false, reminders: [] }
+  const settings = (await readStore<AppSettings>('settings'))[0] ?? { id: 'app', theme: 'light', accent: 'orange', setupComplete: false, motion: 'calm', hapticsEnabled: true, dayBoundaryHour: 4, notificationsEnabled: false, reminders: [] }
   const nextSettings = { ...settings, setupComplete: settings.setupComplete || snapshot.areas.length > 0 || snapshot.habits.length > 0 }
   const db = await openDatabase()
   const tx = db.transaction(['areas', 'habits', 'logs', 'tasks', 'habitSkips', 'areaNotes', 'syncTombstones', 'syncState', 'settings'], 'readwrite')
@@ -287,7 +287,7 @@ export async function createStarterAreas(names: string[]): Promise<void> {
 
 export async function completeSetup(areas: Area[], habits: Habit[]): Promise<void> {
   const previousSettings = (await readStore<AppSettings>('settings'))[0]
-  const settings: AppSettings = { ...previousSettings, id: 'app', theme: previousSettings?.theme ?? 'system', accent: previousSettings?.accent ?? 'blue', setupComplete: true, motion: previousSettings?.motion ?? 'calm', hapticsEnabled: previousSettings?.hapticsEnabled ?? true, dayBoundaryHour: previousSettings?.dayBoundaryHour ?? 4, notificationsEnabled: previousSettings?.notificationsEnabled ?? false, reminders: previousSettings?.reminders ?? [], todayView: previousSettings?.todayView ?? 'list', demoMode: false, vaultId: previousSettings?.vaultId ?? makeId() }
+  const settings: AppSettings = { ...previousSettings, id: 'app', theme: previousSettings?.theme ?? 'light', accent: previousSettings?.accent ?? 'orange', setupComplete: true, motion: previousSettings?.motion ?? 'calm', hapticsEnabled: previousSettings?.hapticsEnabled ?? true, dayBoundaryHour: previousSettings?.dayBoundaryHour ?? 4, notificationsEnabled: previousSettings?.notificationsEnabled ?? false, reminders: previousSettings?.reminders ?? [], todayView: previousSettings?.todayView ?? 'list', demoMode: false, vaultId: previousSettings?.vaultId ?? makeId() }
   const db = await openDatabase()
   const tx = db.transaction(['areas', 'habits', 'settings'], 'readwrite')
   for (const area of areas) tx.objectStore('areas').put({ ...area, updatedAt: Date.now() })
@@ -322,7 +322,7 @@ export async function startDemoData(): Promise<void> {
   tx.objectStore('tasks').put({ id: makeId(), areaId: fitnessId, habitId: mobilityId, date: today, title: 'Morning mobility', completedAt: now, value: true, createdAt: now, updatedAt: now } satisfies TrackingTask)
   tx.objectStore('tasks').put({ id: makeId(), areaId: learningId, date: today, title: 'Pick a book for this week', createdAt: now, updatedAt: now } satisfies TrackingTask)
   const previous = await requestResult(tx.objectStore('settings').get('app')) as AppSettings | undefined
-  tx.objectStore('settings').put({ ...previous, id: 'app', theme: previous?.theme ?? 'system', accent: previous?.accent ?? 'blue', setupComplete: true, motion: previous?.motion ?? 'calm', hapticsEnabled: previous?.hapticsEnabled ?? true, dayBoundaryHour: previous?.dayBoundaryHour ?? 4, notificationsEnabled: false, reminders: [], todayView: previous?.todayView ?? 'list', demoMode: true, vaultId: previous?.vaultId ?? makeId() } satisfies AppSettings)
+  tx.objectStore('settings').put({ ...previous, id: 'app', theme: previous?.theme ?? 'light', accent: previous?.accent ?? 'orange', setupComplete: true, motion: previous?.motion ?? 'calm', hapticsEnabled: previous?.hapticsEnabled ?? true, dayBoundaryHour: previous?.dayBoundaryHour ?? 4, notificationsEnabled: false, reminders: [], todayView: previous?.todayView ?? 'list', demoMode: true, vaultId: previous?.vaultId ?? makeId() } satisfies AppSettings)
   await transactionDone(tx)
   notifyLocalDataChange()
 }

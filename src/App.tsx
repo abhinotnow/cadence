@@ -23,7 +23,7 @@ type ThemeChoice = AppSettings['theme']
 const STARTER_AREAS = ['Fitness', 'Study', 'Personal']
 const AREA_COLORS: AreaColor[] = ['blue', 'sage', 'sand', 'rose', 'violet', 'teal']
 const ACCENTS: { id: AccentColor; label: string }[] = [
-  { id: 'blue', label: 'Blue' }, { id: 'lavender', label: 'Lavender' }, { id: 'rose', label: 'Rose' }, { id: 'teal', label: 'Teal' }, { id: 'sand', label: 'Sand' },
+  { id: 'orange', label: 'Cadence orange' }, { id: 'blue', label: 'Blue' }, { id: 'lavender', label: 'Lavender' }, { id: 'rose', label: 'Rose' }, { id: 'teal', label: 'Teal' }, { id: 'sand', label: 'Sand' },
 ]
 const PERIODS: MetricPeriod[] = ['week', 'month', 'year', 'all']
 const COMMON_UNITS = ['L', 'mL', 'cups', 'oz', 'hours', 'minutes', 'seconds', 'pages', 'sessions', 'reps', 'steps', 'km', 'miles', 'kg', 'lb', 'times']
@@ -56,7 +56,7 @@ function useAppearance(theme: ThemeChoice, accent: AccentColor, motion: AppSetti
       document.documentElement.dataset.theme = dark ? 'cadence-dark' : 'cadence-light'
       document.documentElement.dataset.accent = accent
       document.documentElement.dataset.motion = reducedMotion.matches && motion === 'calm' ? 'off' : motion
-      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#17191d' : '#f6f6f4')
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#1c1b19' : '#efe8d8')
     }
     apply()
     media.addEventListener('change', apply)
@@ -237,6 +237,7 @@ function SetupScreen({ onComplete, onDemo }: { onComplete: (areas: Area[], habit
   const exploreDemo = async () => { setBusy(true); setError(''); try { await onDemo() } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not load the sample workspace.') } finally { setBusy(false) } }
 
   return <main className="setup-screen">
+    <div className="setup-progress" aria-label={`Step ${step === 'areas' ? '1' : '2'} of 2`}><span className={step === 'areas' ? 'current' : 'complete'}>01 <small>AREAS</small></span><i /><span className={step === 'habits' ? 'current' : ''}>02 <small>HABITS</small></span></div>
     <div className="setup-copy"><span className="brand-glyph" aria-hidden="true"><i /><i /><i /></span><h1>{step === 'areas' ? 'Choose your areas.' : 'Add a first habit.'}</h1><p className="setup-description">{step === 'areas' ? 'Start with the parts of life you want to track. You can change these later.' : 'You can add a habit now or skip this and start with an empty day.'}</p></div>
     {step === 'areas' ? <>
       <section className="setup-list" aria-label="Suggested areas">{STARTER_AREAS.map((name, index) => <label className="setup-option" key={name}><input className="checkbox" type="checkbox" checked={selected.includes(name)} onChange={() => toggle(name)} /><IconMark color={AREA_COLORS[index]} /><span><strong>{name}</strong></span></label>)}{selected.filter((name) => !STARTER_AREAS.includes(name)).map((name, index) => <label className="setup-option" key={name}><input className="checkbox" type="checkbox" checked onChange={() => toggle(name)} /><IconMark color={AREA_COLORS[(STARTER_AREAS.length + index) % AREA_COLORS.length]} /><span><strong>{name}</strong></span></label>)}
@@ -345,7 +346,7 @@ function AreaSection({ area, habits, dayLogs, selectedDate, tasks, skips, note, 
   const areaLogs = dayLogs.filter((log) => log.areaId === area.id)
   const skippedHabits = areaSkips.map((skip) => ({ skip, habit: habits.find((habit) => habit.id === skip.habitId) })).filter((item): item is { skip: HabitSkip; habit: Habit } => Boolean(item.habit))
   const loggedCount = new Set([...dayLogs.filter((log) => log.areaId === area.id).map((log) => log.habitId), ...areaTasks.filter((task) => task.completedAt && task.habitId).map((task) => task.habitId!)]).size
-  return <section className="area-section">
+  return <section className={`area-section area-${area.color}`}>
     <div className="area-heading"><button className="area-disclosure" aria-expanded={!collapsed} onClick={() => { setCollapsed((value) => !value); setPanel(null) }}><IconMark color={area.color} /><h2>{area.name}</h2><span className="area-count">{loggedCount}</span><ChevronDown className={collapsed ? 'is-collapsed' : ''} size={16} /></button><div className="area-actions"><button className="btn btn-ghost btn-sm" onClick={() => setPanel(panel === 'log' ? null : 'log')}><Plus size={14} />Log</button><button className="btn btn-ghost btn-sm" onClick={() => setPanel(panel === 'task' ? null : 'task')}><ListTodo size={14} />Task</button></div></div>
     {!collapsed && <div className="area-content">
     {panel === 'log' && <DirectLogPanel areaId={area.id} habits={habits} selectedDate={selectedDate} logs={dayLogs} onClose={() => setPanel(null)} onLog={onLog} onCreateHabit={onCreateHabit} />}
@@ -484,10 +485,12 @@ function HabitMetrics({ habit, summary, period, onViewDate }: { habit: Habit; su
   const rangeText = summary.start === summary.end ? formatDate(summary.start) : `${formatDate(summary.start, { month: 'short', day: 'numeric' })} – ${formatDate(summary.end, { month: 'short', day: 'numeric', year: 'numeric' })}`
   const metricLabel = summary.consistency === null ? 'No schedule' : habit.schedule.type === 'weekly' ? `${summary.loggedCount} of ${summary.expected} planned logs` : `${summary.loggedCount} of ${summary.expected} scheduled days logged`
   const targetLabel = summary.targetCount === null ? 'No target set' : summary.targetCount === 0 ? 'No numeric logs yet' : `${summary.targetMetCount} of ${summary.targetCount} days met target`
+  const rhythm = summary.consistency === null ? null : Math.round(summary.consistency * 100)
   const history = dailyMetricLogs(habit, summary.logs).sort((a, b) => b.date.localeCompare(a.date))
   const chartLogs = dailyMetricLogs(habit, summary.logs)
   const [visualization, setVisualization] = useState<'trend' | 'calendar'>('trend')
   return <section className="habit-metric-detail"><div className="habit-metric-title"><div><h2>{habit.name}</h2><p>{habit.tracking === 'number' ? `${habit.unit}${formatTarget(habit) ? ` · target ${formatTarget(habit)}` : ''}` : 'Done / not done'}</p></div><span>{rangeText}</span></div>
+    <section className="rhythm-summary" aria-label={`${habit.name} rhythm`}><div><span>RHYTHM</span><strong>{rhythm === null ? '—' : `${rhythm}%`}</strong></div><p>{metricLabel}</p><div className="rhythm-meter" role="img" aria-label={rhythm === null ? 'No schedule for this habit' : `${rhythm}% of scheduled habit days logged`}><span style={{ width: `${rhythm ?? 0}%` }} /></div></section>
     <div className="metric-facts"><div><span>Logging</span><strong>{metricLabel}</strong></div><div><span>Target</span><strong>{targetLabel}</strong></div></div>
     <div className="metric-visual-section"><div className="metric-visual-heading"><h3>History</h3><div className="join metric-view-switch" role="tablist" aria-label="History visualization"><button className={`join-item btn btn-sm ${visualization === 'trend' ? 'selected' : ''}`} role="tab" aria-selected={visualization === 'trend'} onClick={() => setVisualization('trend')}>Trend</button><button className={`join-item btn btn-sm ${visualization === 'calendar' ? 'selected' : ''}`} role="tab" aria-selected={visualization === 'calendar'} onClick={() => setVisualization('calendar')}>Calendar</button></div></div>
       {visualization === 'trend' ? <MetricChart habit={habit} logs={chartLogs} start={summary.start} end={summary.end} period={period} /> : <CalendarHeatmap habit={habit} logs={chartLogs} start={summary.start} end={summary.end} period={period} onViewDate={onViewDate} />}
