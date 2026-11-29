@@ -39,6 +39,20 @@ function CadenceMark() {
   </svg>
 }
 
+const FIXED_PACK_ICONS: Partial<Record<StylePack, string>> = {
+  'terminal-blue': 'terminal-blue', 'midnight-arcade': 'midnight-arcade', blueprint: 'blueprint',
+  'sticker-pop': 'sticker-pop', 'handheld-green': 'handheld-green',
+}
+function appIconVariant(theme: ThemeChoice, accent: AccentColor, stylePack: StylePack, systemDark: boolean) {
+  const fixed = FIXED_PACK_ICONS[stylePack]
+  if (fixed) return fixed
+  const dark = theme === 'dark' || (theme === 'system' && systemDark)
+  return `pixel-${dark ? 'dark' : 'light'}-${accent}`
+}
+function appIconAsset(variant: string, format: 'svg' | 'png') {
+  return `/icons/themes/${variant}.${format}`
+}
+
 function LaunchSplash({ mode, onSkip }: { mode: 'static' | 'quick' | 'intro' | 'handoff'; onSkip: () => void }) {
   return <button className={`splash-screen ${mode === 'static' ? '' : `is-${mode}`}`} onClick={onSkip} aria-label="Skip launch animation">
     {mode === 'handoff' ? <><span className="splash-handoff-title">Today</span><span className="splash-handoff-pips"><i /><i /><i /><i /><i /></span></> : <><CadenceMark /><span className="splash-wordmark">CADENCE</span>{mode === 'intro' && <span className="splash-tagline">FIND YOUR RHYTHM</span>}</>}
@@ -66,11 +80,15 @@ function useAppearance(theme: ThemeChoice, accent: AccentColor, motion: AppSetti
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
     const apply = () => {
       const dark = theme === 'dark' || (theme === 'system' && media.matches)
+      const iconVariant = appIconVariant(theme, accent, stylePack, media.matches)
       document.documentElement.dataset.theme = dark ? 'cadence-dark' : 'cadence-light'
       document.documentElement.dataset.accent = accent
       document.documentElement.dataset.pack = stylePack
       document.documentElement.dataset.motion = reducedMotion.matches && motion === 'calm' ? 'off' : motion
       document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#1c1b19' : '#efe8d8')
+      document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.setAttribute('href', appIconAsset(iconVariant, 'svg'))
+      document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]')?.setAttribute('href', appIconAsset(iconVariant, 'png'))
+      document.querySelector<HTMLImageElement>('[data-app-icon-preview]')?.setAttribute('src', appIconAsset(iconVariant, 'png'))
     }
     apply()
     media.addEventListener('change', apply)
@@ -1099,6 +1117,7 @@ function ManagePage({ data, onRefresh, onAddArea, onSettings, onMessage, user, a
   const [editingArea, setEditingArea] = useState<string | null>(null)
   const [addingHabitTo, setAddingHabitTo] = useState<string | null>(null)
   const pixelPack = (data.settings.stylePack ?? 'pixel-cream') === 'pixel-cream' || data.settings.stylePack === 'pixel-charcoal'
+  const appIcon = appIconVariant(data.settings.theme, data.settings.accent, data.settings.stylePack ?? 'pixel-cream', window.matchMedia('(prefers-color-scheme: dark)').matches)
   const [editingHabit, setEditingHabit] = useState<string | null>(null)
   const [showArchived, setShowArchived] = useState(false)
   const [draggedArea, setDraggedArea] = useState<string | null>(null)
@@ -1159,7 +1178,7 @@ function ManagePage({ data, onRefresh, onAddArea, onSettings, onMessage, user, a
       <div className="theme-choices" role="group" aria-label="Color theme">{([{ id: 'system', label: 'System', icon: <Monitor size={15} /> }, { id: 'light', label: 'Light', icon: <Sun size={15} /> }, { id: 'dark', label: 'Dark', icon: <Moon size={15} /> }] as const).map(({ id, label, icon }) => <button className={`theme-option ${data.settings.theme === id ? 'selected' : ''}`} aria-pressed={data.settings.theme === id} disabled={!pixelPack} title={!pixelPack ? 'Color theme is fixed by this style pack' : undefined} key={id} onClick={() => void onSettings({ theme: id })}>{icon}{label}</button>)}</div>
       <div className="accent-choices" role="group" aria-label="Accent color">{ACCENTS.map((accent) => <button key={accent.id} className={`accent-choice accent-${accent.id} ${data.settings.accent === accent.id ? 'selected' : ''}`} aria-label={`${accent.label} accent`} aria-pressed={data.settings.accent === accent.id} disabled={!pixelPack} title={!pixelPack ? 'Accent is fixed by this style pack' : undefined} onClick={() => void onSettings({ accent: accent.id })}><span />{accent.label}</button>)}</div>
       <div className="preference-row style-pack-row"><div><strong>Style pack</strong><small>Color, border and type change; layout stays the same.</small></div><div className="style-pack-options" role="group" aria-label="Style pack">{([['pixel-cream', 'Pixel cream'], ['pixel-charcoal', 'Pixel charcoal'], ['terminal-blue', 'Terminal blue'], ['midnight-arcade', 'Midnight arcade'], ['blueprint', 'Blueprint'], ['sticker-pop', 'Sticker pop'], ['handheld-green', 'Handheld green']] as const).map(([id, label]) => <button key={id} type="button" className={`btn btn-xs ${((data.settings.stylePack ?? 'pixel-cream') === id) ? 'btn-primary' : 'btn-ghost'}`} aria-pressed={(data.settings.stylePack ?? 'pixel-cream') === id} onClick={() => void onSettings({ stylePack: id })}>{label}</button>)}</div></div>
-      <div className="preference-row"><div><strong>App icon</strong><small>Wave mark · current accent</small></div><span className="app-icon-preview"><CadenceMark /></span></div>
+      <div className="preference-row"><div><strong>App icon</strong><small>Preview follows your theme and accent. iOS caches installed icons; back up before reinstalling to refresh one.</small></div><span className="app-icon-preview"><img data-app-icon-preview src={appIconAsset(appIcon, 'png')} alt="Cadence Home Screen icon preview" /></span></div>
       <div className="preference-row"><div><strong>Motion</strong><small>Short transitions never delay input. Reduce Motion starts in Off.</small></div><div className="join" role="group" aria-label="Motion preference">{(['off', 'calm', 'lively'] as const).map((motion) => <button key={motion} className={`join-item btn btn-sm ${data.settings.motion === motion ? 'btn-primary' : 'btn-ghost'}`} aria-pressed={data.settings.motion === motion} onClick={() => void onSettings({ motion })}>{motion[0]!.toUpperCase() + motion.slice(1)}</button>)}</div></div>
       <div className="preference-row"><div><strong>Celebrations</strong><small>Sparks and the all-done finale play in Lively.</small></div><input className="toggle toggle-sm" type="checkbox" checked={data.settings.celebrationsEnabled ?? true} aria-label="Enable celebrations" onChange={(event) => void onSettings({ celebrationsEnabled: event.target.checked })} /></div>
       <div className="preference-row"><div><strong>Splash screen</strong><small>Quick is a short beat. Full plays on first launch.</small></div><div className="join" role="group" aria-label="Splash screen preference">{(['off', 'quick', 'full'] as const).map((splash) => <button key={splash} className={`join-item btn btn-sm ${data.settings.splashScreen === splash ? 'btn-primary' : 'btn-ghost'}`} aria-pressed={data.settings.splashScreen === splash} onClick={() => void onSettings({ splashScreen: splash })}>{splash.toUpperCase()}</button>)}</div></div>

@@ -416,9 +416,8 @@ h3 { font-size: 18px; font-weight: 700; }
 .theme-option:disabled, .accent-choice:disabled { opacity: .48; cursor: not-allowed; }
 .theme-option:disabled:hover, .accent-choice:disabled:hover { box-shadow: none; transform: none; }
 .setup-area-note { margin: 8px 0 12px; color: var(--muted); font-size: 14px; }
-.app-icon-preview { display: grid; width: 44px; height: 44px; place-items: center; border: 2px solid var(--charcoal); background: var(--pixel-accent); }
-.app-icon-preview .cadence-mark { width: 26px; height: 18px; color: var(--charcoal); }
-.app-icon-preview .mark-peak { fill: var(--paper); }
+.app-icon-preview { display: grid; width: 48px; height: 48px; flex: 0 0 48px; place-items: center; border: 2px solid var(--charcoal); background: var(--paper); }
+.app-icon-preview img { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
 .storage-status { font-size: 14px; }
 .status-message { border: 2px solid var(--charcoal); border-radius: 0; background: var(--pixel-accent); color: var(--charcoal); box-shadow: var(--pixel-shadow); font-size: 15px; }
 

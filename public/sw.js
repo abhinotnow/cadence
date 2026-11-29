@@ -1,5 +1,5 @@
-const CACHE = 'cadence-shell-v3'
-const SHELL = ['/', '/manifest.webmanifest', '/icons/icon.svg']
+const CACHE = 'cadence-shell-v4'
+const SHELL = ['/', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)))
