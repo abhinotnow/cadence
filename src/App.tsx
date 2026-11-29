@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode, type TouchEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type TouchEvent } from 'react'
 import { createPortal } from 'react-dom'
 import {
   Archive, BarChart3, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
-  Download, GripVertical, KeyRound, ListTodo, Monitor, Moon, MoreHorizontal, NotebookPen, Pencil, Plus, Settings2, Smartphone, Sun, Upload, X,
+  Download, KeyRound, ListTodo, Monitor, Moon, MoreHorizontal, NotebookPen, Pencil, Plus, Settings2, Smartphone, Sun, Upload, X,
 } from 'lucide-react'
 import type { User } from '@supabase/supabase-js'
 import {
@@ -405,6 +405,7 @@ function TodayPage({ data, selectedDate, setSelectedDate, view, onViewChange, on
   const carouselRef = useRef<HTMLDivElement>(null)
   const carouselFrame = useRef<number | null>(null)
   const carouselSettleTimer = useRef<number | null>(null)
+  const carouselRevealTimer = useRef<number | null>(null)
   const pendingCarouselArea = useRef<string | null>(null)
   const activeCardRef = useRef(0)
   const [activeCard, setActiveCard] = useState(0)
@@ -482,6 +483,7 @@ function TodayPage({ data, selectedDate, setSelectedDate, view, onViewChange, on
   useEffect(() => () => {
     if (carouselFrame.current !== null) window.cancelAnimationFrame(carouselFrame.current)
     if (carouselSettleTimer.current !== null) window.clearTimeout(carouselSettleTimer.current)
+    if (carouselRevealTimer.current !== null) window.clearTimeout(carouselRevealTimer.current)
   }, [])
   const swipeDeck = (delta: number) => {
     if (deckSwipe) return
@@ -563,7 +565,7 @@ function TodayPage({ data, selectedDate, setSelectedDate, view, onViewChange, on
     return () => window.removeEventListener('keydown', onShortcut)
   }, [selectedDate, today])
 
-  useEffect(() => { setDeckIndex(0); setShowDone(false); setActiveCard(0); setShowFinale(false); setFinishingAreas(new Set()) }, [selectedDate, view])
+  useEffect(() => { setDeckIndex(0); setShowDone(false); setActiveCard(0); setShowFinale(false); setFinishingAreas(new Set()); pendingCarouselArea.current = null; if (carouselRevealTimer.current !== null) window.clearTimeout(carouselRevealTimer.current) }, [selectedDate, view])
   useLayoutEffect(() => {
     const previous = previousAreaStatus.current
     const next = new Map(entries.map((item) => [item.area.id, item.finished]))
@@ -579,7 +581,7 @@ function TodayPage({ data, selectedDate, setSelectedDate, view, onViewChange, on
       const root = carouselRef.current
       const cards = Array.from(root?.querySelectorAll<HTMLElement>('.area-section') ?? [])
       const index = cards.findIndex((card) => card.dataset.areaId === areaId)
-      pendingCarouselArea.current = cards[index + 1]?.dataset.areaId ?? cards[index - 1]?.dataset.areaId ?? null
+      pendingCarouselArea.current = pendingCarouselArea.current ?? cards[index + 1]?.dataset.areaId ?? cards[index - 1]?.dataset.areaId ?? null
     }
     setFinishingAreas((current) => { const next = new Set(current); next.delete(areaId); return next })
     const allDone = entries.length > 0 && entries.every((item) => item.finished)
@@ -594,6 +596,22 @@ function TodayPage({ data, selectedDate, setSelectedDate, view, onViewChange, on
   const beginAreaFinishAnimation = (areaId: string) => {
     if (!isToday || data.settings.motion === 'off' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     if (view === 'list' && (data.settings.motion !== 'lively' || !(data.settings.celebrationsEnabled ?? true))) return
+    if (view === 'cards') {
+      const root = carouselRef.current
+      const cards = Array.from(root?.querySelectorAll<HTMLElement>('.area-section') ?? [])
+      const index = cards.findIndex((card) => card.dataset.areaId === areaId)
+      const nextAreaId = cards[index + 1]?.dataset.areaId ?? cards[index - 1]?.dataset.areaId ?? null
+      pendingCarouselArea.current = nextAreaId
+      if (carouselRevealTimer.current !== null) window.clearTimeout(carouselRevealTimer.current)
+      if (root && nextAreaId) {
+        const revealDelay = data.settings.motion === 'lively' && (data.settings.celebrationsEnabled ?? true) ? 360 : 0
+        carouselRevealTimer.current = window.setTimeout(() => {
+          carouselRevealTimer.current = null
+          const nextCard = Array.from(root.querySelectorAll<HTMLElement>('.area-section')).find((card) => card.dataset.areaId === nextAreaId)
+          if (nextCard) root.scrollTo({ left: nextCard.offsetLeft - (root.clientWidth - nextCard.clientWidth) / 2, behavior: 'smooth' })
+        }, revealDelay)
+      }
+    }
     setFinishingAreas((current) => new Set([...current, areaId]))
   }
   useEffect(() => { const root = carouselRef.current; if (root && view === 'cards') onCarouselScroll() }, [view, shownEntries.length])
@@ -605,7 +623,7 @@ function TodayPage({ data, selectedDate, setSelectedDate, view, onViewChange, on
     const card = cards.find((item) => item.dataset.areaId === areaId)
     if (!card) return
     pendingCarouselArea.current = null
-    root.scrollTo({ left: card.offsetLeft - (root.clientWidth - card.clientWidth) / 2, behavior: 'smooth' })
+    root.scrollTo({ left: card.offsetLeft - (root.clientWidth - card.clientWidth) / 2, behavior: 'instant' })
     const index = cards.indexOf(card)
     activeCardRef.current = index
     setActiveCard(index)
@@ -701,10 +719,23 @@ function TrackingTaskRow({ task, habit, areaId, index, isNow = false, canComplet
   const [actionsOpen, setActionsOpen] = useState(false)
   const [pointerDragging, setPointerDragging] = useState(false)
   const [justCompleted, setJustCompleted] = useState(false)
+  const rowRef = useRef<HTMLElement>(null)
   const wasCompleted = useRef(Boolean(task.completedAt))
   const touchX = useRef<number | null>(null)
   const holdTimer = useRef<number | null>(null)
   const didPointerReorder = useRef(false)
+  const pointerStartY = useRef<number | null>(null)
+  const suppressClickTimer = useRef<number | null>(null)
+  useEffect(() => () => {
+    if (holdTimer.current !== null) window.clearTimeout(holdTimer.current)
+    if (suppressClickTimer.current !== null) window.clearTimeout(suppressClickTimer.current)
+  }, [])
+  useEffect(() => {
+    if (!pointerDragging) return
+    const preventScroll = (event: globalThis.TouchEvent) => event.preventDefault()
+    document.addEventListener('touchmove', preventScroll, { passive: false })
+    return () => document.removeEventListener('touchmove', preventScroll)
+  }, [pointerDragging])
   useEffect(() => {
     if (!wasCompleted.current && task.completedAt) {
       setJustCompleted(true)
@@ -725,8 +756,44 @@ function TrackingTaskRow({ task, habit, areaId, index, isNow = false, canComplet
     note: task.note ?? '', createdAt: task.createdAt, updatedAt: task.updatedAt ?? task.completedAt,
   } satisfies HabitLog : undefined
   const taskHasCustomName = habit && task.title.toLocaleLowerCase() !== habit.name.toLocaleLowerCase()
-  return <article data-task-id={task.id} data-area-id={areaId} className={`daily-task-row ${task.completedAt ? 'is-complete' : ''} ${justCompleted ? 'just-completed' : ''} ${isNow ? 'is-now' : ''} ${actionsOpen ? 'actions-open' : ''} ${pointerDragging ? 'is-pointer-dragging' : ''} ${reorderEnabled ? 'is-draggable' : ''}`} draggable={reorderEnabled} onPointerDown={(event) => { if (reorderEnabled && event.pointerType === 'touch' && (event.target as HTMLElement).closest('.daily-task-grip')) holdTimer.current = window.setTimeout(() => { holdTimer.current = null; didPointerReorder.current = true; setPointerDragging(true) }, 420) }} onPointerMove={(event) => { if (holdTimer.current && (Math.abs(event.movementX) + Math.abs(event.movementY) > 9)) { window.clearTimeout(holdTimer.current); holdTimer.current = null } }} onPointerUp={(event) => { if (holdTimer.current) { window.clearTimeout(holdTimer.current); holdTimer.current = null } if (!pointerDragging) return; setPointerDragging(false); const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-task-id], .area-section'); const targetArea = target?.dataset.areaId ?? target?.closest<HTMLElement>('.area-section')?.dataset.areaId; const targetIndex = target?.dataset.taskId ? Array.from(target.parentElement?.querySelectorAll<HTMLElement>('[data-task-id]') ?? []).findIndex((row) => row.dataset.taskId === target.dataset.taskId) : undefined; if (targetArea) void onMove(task, targetArea, targetIndex ?? Number.MAX_SAFE_INTEGER) }} onPointerCancel={() => { if (holdTimer.current) window.clearTimeout(holdTimer.current); holdTimer.current = null; setPointerDragging(false) }} onDragStart={(event) => { if (!reorderEnabled) { event.preventDefault(); return }; event.dataTransfer.setData('application/cadence-task', JSON.stringify(task)); event.dataTransfer.effectAllowed = 'move' }} onDragOver={(event) => { if (reorderEnabled) event.preventDefault() }} onDrop={(event) => { if (!reorderEnabled) return; event.preventDefault(); event.stopPropagation(); try { const moving = JSON.parse(event.dataTransfer.getData('application/cadence-task')) as TrackingTask; if (moving.date === task.date) void onMove(moving, areaId, index) } catch { return } }} onTouchStart={(event) => { if (swipeEnabled) touchX.current = event.changedTouches[0]?.clientX ?? null }} onTouchEnd={(event) => {
-    if (didPointerReorder.current) { didPointerReorder.current = false; touchX.current = null; return }
+  const startPointerReorder = (event: ReactPointerEvent<HTMLElement>) => {
+    if (!reorderEnabled || event.pointerType !== 'touch' || event.button !== 0) return
+    pointerStartY.current = event.clientY
+    const row = event.currentTarget
+    const pointerId = event.pointerId
+    holdTimer.current = window.setTimeout(() => {
+      holdTimer.current = null
+      didPointerReorder.current = true
+      setPointerDragging(true)
+      if (row.isConnected && !row.hasPointerCapture(pointerId)) {
+        try { row.setPointerCapture(pointerId) } catch { /* The touch ended while the hold was arming. */ }
+      }
+    }, 420)
+  }
+  const movePointerReorder = (event: ReactPointerEvent<HTMLElement>) => {
+    if (holdTimer.current && (Math.abs(event.movementX) + Math.abs(event.movementY) > 9)) {
+      window.clearTimeout(holdTimer.current)
+      holdTimer.current = null
+    }
+    if (pointerDragging && pointerStartY.current !== null) {
+      event.currentTarget.style.transform = `translate3d(0, ${event.clientY - pointerStartY.current}px, 0)`
+    }
+  }
+  const finishPointerReorder = (event: ReactPointerEvent<HTMLElement>) => {
+    if (holdTimer.current) { window.clearTimeout(holdTimer.current); holdTimer.current = null }
+    if (!didPointerReorder.current) { pointerStartY.current = null; return }
+    const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-task-id], .area-section')
+    const targetArea = target?.dataset.areaId ?? target?.closest<HTMLElement>('.area-section')?.dataset.areaId
+    const targetIndex = target?.dataset.taskId ? Array.from(target.parentElement?.querySelectorAll<HTMLElement>('[data-task-id]') ?? []).findIndex((row) => row.dataset.taskId === target.dataset.taskId) : undefined
+    event.currentTarget.style.transform = ''
+    pointerStartY.current = null
+    setPointerDragging(false)
+    if (targetArea) void onMove(task, targetArea, targetIndex ?? Number.MAX_SAFE_INTEGER)
+    if (suppressClickTimer.current) window.clearTimeout(suppressClickTimer.current)
+    suppressClickTimer.current = window.setTimeout(() => { didPointerReorder.current = false; suppressClickTimer.current = null }, 0)
+  }
+  return <article ref={rowRef} data-task-id={task.id} data-area-id={areaId} className={`daily-task-row ${task.completedAt ? 'is-complete' : ''} ${justCompleted ? 'just-completed' : ''} ${isNow ? 'is-now' : ''} ${actionsOpen ? 'actions-open' : ''} ${pointerDragging ? 'is-pointer-dragging' : ''} ${reorderEnabled ? 'is-draggable' : ''}`} draggable={reorderEnabled} onPointerDown={startPointerReorder} onPointerMove={movePointerReorder} onPointerUp={finishPointerReorder} onPointerCancel={(event) => { if (holdTimer.current) window.clearTimeout(holdTimer.current); holdTimer.current = null; didPointerReorder.current = false; pointerStartY.current = null; event.currentTarget.style.transform = ''; setPointerDragging(false) }} onClickCapture={(event) => { if (didPointerReorder.current) { didPointerReorder.current = false; if (suppressClickTimer.current) window.clearTimeout(suppressClickTimer.current); event.preventDefault(); event.stopPropagation() } }} onDragStart={(event) => { if (!reorderEnabled) { event.preventDefault(); return }; event.dataTransfer.setData('application/cadence-task', JSON.stringify(task)); event.dataTransfer.effectAllowed = 'move' }} onDragOver={(event) => { if (reorderEnabled) event.preventDefault() }} onDrop={(event) => { if (!reorderEnabled) return; event.preventDefault(); event.stopPropagation(); try { const moving = JSON.parse(event.dataTransfer.getData('application/cadence-task')) as TrackingTask; if (moving.date === task.date) void onMove(moving, areaId, index) } catch { return } }} onTouchStart={(event) => { if (swipeEnabled) touchX.current = event.changedTouches[0]?.clientX ?? null }} onTouchEnd={(event) => {
+    if (didPointerReorder.current) { touchX.current = null; return }
     if (!swipeEnabled) return
     if (touchX.current === null) return
     const delta = (event.changedTouches[0]?.clientX ?? touchX.current) - touchX.current
@@ -738,7 +805,7 @@ function TrackingTaskRow({ task, habit, areaId, index, isNow = false, canComplet
     {!canComplete && <span className="planned-tag">PLANNED</span>}
     <button type="button" className="daily-task-copy" aria-label={`Edit ${task.title}`} onClick={onOpenEdit}><strong>{task.title}</strong>{isNow && task.time && <small>NOW · {task.time}</small>}{!isNow && task.time && <small>{task.time}</small>}{habit && taskHasCustomName && <small>{habit.name}</small>}{taskLog?.note && <small>{taskLog.note}</small>}</button>
     {habit?.tracking === 'number' && task.completedAt && typeof task.value === 'number' && <button type="button" className="daily-task-value" aria-label={`Edit ${task.title} value`} onClick={() => setEditing(true)}>{valueLabel(habit, task.value)}</button>}
-    <div className="daily-task-actions">{reorderEnabled && <button type="button" className="icon-button daily-task-grip" aria-label={`Hold and drag ${task.title} to reorder`} title="Hold and drag to reorder"><GripVertical size={15} /></button>}{actionsOpen ? <>{reorderEnabled && <><button type="button" className="icon-button daily-task-remove reorder-button" aria-label={`Move ${task.title} up`} title="Move up" disabled={index === 0} onClick={() => void onMove(task, areaId, index - 1)}><ChevronUp size={14} /></button><button type="button" className="icon-button daily-task-remove reorder-button" aria-label={`Move ${task.title} down`} title="Move down" onClick={() => void onMove(task, areaId, index + 1)}><ChevronDown size={14} /></button></>}<button type="button" className="icon-button daily-task-remove" aria-label={`Edit task ${task.title}`} title="Edit task" onClick={() => { onOpenEdit(); setActionsOpen(false) }}><Pencil size={14} /></button><button className="icon-button note-action daily-task-remove" title={`Remove ${task.title}`} aria-label={`Remove ${task.title}`} onClick={() => onDelete(task)}><X size={15} /></button></> : <button type="button" className="icon-button daily-task-overflow" aria-label={`More actions for ${task.title}`} onClick={() => setActionsOpen(true)}><MoreHorizontal size={16} /></button>}</div>
+    <div className="daily-task-actions">{actionsOpen ? <>{reorderEnabled && <><button type="button" className="icon-button daily-task-remove reorder-button" aria-label={`Move ${task.title} up`} title="Move up" disabled={index === 0} onClick={() => void onMove(task, areaId, index - 1)}><ChevronUp size={14} /></button><button type="button" className="icon-button daily-task-remove reorder-button" aria-label={`Move ${task.title} down`} title="Move down" onClick={() => void onMove(task, areaId, index + 1)}><ChevronDown size={14} /></button></>}<button type="button" className="icon-button daily-task-remove" aria-label={`Edit task ${task.title}`} title="Edit task" onClick={() => { onOpenEdit(); setActionsOpen(false) }}><Pencil size={14} /></button><button className="icon-button note-action daily-task-remove" title={`Remove ${task.title}`} aria-label={`Remove ${task.title}`} onClick={() => onDelete(task)}><X size={15} /></button></> : <button type="button" className="icon-button daily-task-overflow" aria-label={`More actions for ${task.title}`} onClick={() => setActionsOpen(true)}><MoreHorizontal size={16} /></button>}</div>
     {editing && habit?.tracking === 'number' && <div className="daily-task-editor"><LogEditor habit={habit} log={taskLog} onSave={async (value, note) => { await onComplete(task, value, note); setEditing(false) }} onCancel={() => setEditing(false)} /></div>}
   </article>
 }
