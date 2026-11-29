@@ -239,7 +239,7 @@ html[data-motion=calm] .wl.idle i{animation:none}
 <tr><th>ENTITY</th><th>FIELDS</th><th>RULES</th></tr>
 <tr><td>Area</td><td>id, name, position, archivedAt</td><td>Needed before any habit or task exists. Deleting an area is blocked while it has active habits. Archive hides it from Today and keeps history.</td></tr>
 <tr><td>Habit</td><td>id, areaId, name, schedule, startDate, archivedAt</td><td>Schedule is daily, chosen weekdays, or N times per week. Renaming keeps history. Archiving stops future scheduling and keeps past logs in Metrics.</td></tr>
-<tr><td>Task</td><td>id, areaId, date, title, time?, habitId?, doneAt?, note?, repeatRule?</td><td>habitId must belong to the task's area. Repeats create one task per day ahead of time (14 days). Editing one repeat asks: this one or all following.</td></tr>
+<tr><td>Task</td><td>id, areaId, date, title, time?, habitId?, doneAt?, value?, note?, repeatRule?</td><td>habitId must belong to the task's area. A numeric habit task cannot be completed without a numeric value. Show its check at the left, its value at the right of the title, and any note below the task text. Repeats create one task per day ahead of time (14 days). Editing one repeat asks: this one or all following.</td></tr>
 <tr><td>Log</td><td>habitId, date, state, source</td><td>Derived, one per habit per scheduled day. State: done, missed, rest, off. Source: task, health, manual. Rebuilt whenever a linked task changes.</td></tr>
 </table></div>
 <div class="grid">
@@ -285,7 +285,7 @@ html[data-motion=calm] .wl.idle i{animation:none}
 <div class="card"><h3>List view (default)</h3><ul>
 <li>Areas as header bars with a count, tasks as rows. Tracked tasks show the <span class="tag">HABIT</span> tag.</li>
 <li>The next timed task that is not done gets the <b>Now row</b>: orange edge and extra height. Only on today.</li>
-<li>Row tap opens the task sheet. Checkbox tap completes. Swipe right completes, swipe left shows Edit and Delete. Hold and drag reorders, within or across areas.</li>
+<li>Row tap opens the task sheet. Checkbox tap completes. Numeric habit tasks require a value before completion; show the check at left, the value at the right of the title, and notes below the task text. Swipe right completes, swipe left shows Edit and Delete. Hold and drag reorders, within or across areas.</li>
 <li>Quick add at the bottom: type "stretch 07:30" and pick an area. A time in the text becomes the task time.</li></ul></div>
 <div class="card"><h3>Cards view: areas carousel</h3><ul>
 <li>One card per unfinished area. Cards are 76% wide so the next one peeks, they snap to center, and cards farther from center are smaller and dimmer in steps. The active card has an accent underline.</li>

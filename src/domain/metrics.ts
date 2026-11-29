@@ -1,5 +1,5 @@
 import { dateFromKey, localDateKey, shiftDate } from './dates'
-import { habitTargetMet, isHabitScheduledOn, weekStart } from './habits'
+import { habitTargetMet, isHabitScheduledOn, isValidHabitValue, weekStart } from './habits'
 import type { Habit, HabitLog, TrackingTask } from './types'
 
 export type MetricPeriod = 'week' | 'month' | 'year' | 'all'
@@ -48,11 +48,11 @@ function expectedCount(habit: Habit, start: string, end: string, restDayWeekday?
 }
 
 export function summarizeHabit(habit: Habit, allLogs: HabitLog[], period: MetricPeriod, now = new Date(), allTasks: TrackingTask[] = [], dayBoundaryHour = 4, options: { restDayWeekday?: number; weekStartsOn?: number } = {}): MetricSummary {
-  const taskLogs: HabitLog[] = allTasks.filter((task) => task.habitId === habit.id && task.completedAt && task.value !== undefined).map((task) => ({
+  const taskLogs: HabitLog[] = allTasks.filter((task) => task.habitId === habit.id && task.completedAt && isValidHabitValue(habit, task.value)).map((task) => ({
     id: `task:${task.id}`, habitId: habit.id, areaId: task.areaId, date: task.date, value: task.value!, note: task.note ?? '',
     createdAt: task.completedAt!, updatedAt: task.updatedAt ?? task.completedAt!, taskTitle: task.title,
   }))
-  const habitLogs = [...allLogs.filter((log) => log.habitId === habit.id), ...taskLogs]
+  const habitLogs = [...allLogs.filter((log) => log.habitId === habit.id && isValidHabitValue(habit, log.value)), ...taskLogs]
   const bounds = periodBounds(period, habitLogs, now, dayBoundaryHour, options.weekStartsOn ?? 1)
   const logs = habitLogs.filter((log) => log.date >= bounds.start && log.date <= bounds.end)
   const dayTotals = new Map<string, number>()

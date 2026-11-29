@@ -14,7 +14,7 @@ import { decryptVault, downloadVault, encryptVault } from './data/vault'
 import { cloudSyncConfigured, supabase } from './data/supabase'
 import { migrateLegacyAccountData } from './data/sync'
 import { formatDate, shiftDate, todayKey } from './domain/dates'
-import { isHabitScheduledOn, weekStart, formatTarget } from './domain/habits'
+import { isHabitScheduledOn, isValidHabitValue, weekStart, formatTarget } from './domain/habits'
 import { dateRange, summarizeHabit, valueLabel, type MetricPeriod } from './domain/metrics'
 import type { AccentColor, AppData, AppSettings, Area, AreaColor, Habit, HabitLog, HabitSchedule, HabitSkip, HabitTarget, LocalReminder, StylePack, TodayView, TrackingTask, VaultSnapshot } from './domain/types'
 import { cancelLocalReminder, nativeNotificationsAvailable, provideHapticFeedback, reconcileLocalReminders, scheduleLocalReminder } from './platform/capabilities'
@@ -205,6 +205,10 @@ export default function App() {
   useAppearance(data?.settings.theme ?? 'system', data?.settings.accent ?? 'blue', data?.settings.motion ?? 'calm', data?.settings.stylePack ?? 'pixel-cream')
 
   const persistLog = async (habit: Habit, value: true | number, note: string, date = selectedDate) => {
+    if (!isValidHabitValue(habit, value)) {
+      setMessage(habit.tracking === 'number' ? `${habit.name} needs a numeric value` : `${habit.name} needs a completed check-in`)
+      return
+    }
     const previous = data?.logs.find((log) => log.habitId === habit.id && log.date === date)
     const now = Date.now()
     const log: HabitLog = { id: previous?.id ?? newId(), habitId: habit.id, areaId: habit.areaId, date, value, note, createdAt: previous?.createdAt ?? now, updatedAt: now }
@@ -239,6 +243,12 @@ export default function App() {
     await refresh()
   }
   const completeTask = async (task: TrackingTask, value: true | number, note = '') => {
+    const habit = task.habitId ? data?.habits.find((item) => item.id === task.habitId) : undefined
+    const hasValidValue = habit ? isValidHabitValue(habit, value) : value === true
+    if (!hasValidValue) {
+      setMessage(habit?.tracking === 'number' ? `${habit.name} needs a numeric value` : 'Complete this task with a valid value')
+      return
+    }
     await saveTask({ ...task, completedAt: Date.now(), value, note, updatedAt: Date.now() })
     giveHapticFeedback(data?.settings.hapticsEnabled ?? true)
     await refresh()
@@ -438,8 +448,17 @@ function TodayPage({ data, selectedDate, setSelectedDate, view, onViewChange, on
   const today = todayKey(data.settings.dayBoundaryHour)
   const isToday = selectedDate === today
   const isFuture = selectedDate > today
-  const dayLogs = data.logs.filter((log) => log.date === selectedDate)
-  const dayTasks = data.tasks.filter((task) => task.date === selectedDate).sort((a, b) => (a.position ?? Number.MAX_SAFE_INTEGER) - (b.position ?? Number.MAX_SAFE_INTEGER) || a.createdAt - b.createdAt)
+  const dayLogs = data.logs.filter((log) => {
+    if (log.date !== selectedDate) return false
+    const habit = data.habits.find((item) => item.id === log.habitId)
+    return !habit || isValidHabitValue(habit, log.value)
+  })
+  const dayTasks: TrackingTask[] = data.tasks.filter((task) => task.date === selectedDate).map((task): TrackingTask => {
+    const habit = task.habitId ? data.habits.find((item) => item.id === task.habitId) : undefined
+    if (!task.completedAt || !habit || isValidHabitValue(habit, task.value)) return task
+    const { completedAt: _completedAt, ...pendingTask } = task
+    return pendingTask
+  }).sort((a, b) => (a.position ?? Number.MAX_SAFE_INTEGER) - (b.position ?? Number.MAX_SAFE_INTEGER) || a.createdAt - b.createdAt)
   const localNow = new Date()
   const localTime = `${String(localNow.getHours()).padStart(2, '0')}:${String(localNow.getMinutes()).padStart(2, '0')}`
   const nowTaskId = isToday ? [...dayTasks].filter((task) => task.time && !task.completedAt && task.time >= localTime).sort((a, b) => a.time!.localeCompare(b.time!))[0]?.id : undefined
@@ -450,7 +469,7 @@ function TodayPage({ data, selectedDate, setSelectedDate, view, onViewChange, on
     if (date < habit.startsOn || habit.archivedAt && date > habit.archivedAt.slice(0, 10) || isRestDay(date)) return false
     if (habit.schedule.type !== 'weekly') return isHabitScheduledOn(habit, date)
     const startOfWeek = weekStart(date, data.settings.weekStartsOn ?? 1)
-    const loggedDates = new Set([...data.logs.filter((log) => log.habitId === habit.id && log.date >= startOfWeek && log.date <= shiftDate(startOfWeek, 6)).map((log) => log.date), ...data.tasks.filter((task) => task.habitId === habit.id && task.completedAt && task.date >= startOfWeek && task.date <= shiftDate(startOfWeek, 6)).map((task) => task.date)])
+    const loggedDates = new Set([...data.logs.filter((log) => log.habitId === habit.id && log.date >= startOfWeek && log.date <= shiftDate(startOfWeek, 6) && isValidHabitValue(habit, log.value)).map((log) => log.date), ...data.tasks.filter((task) => task.habitId === habit.id && task.completedAt && task.date >= startOfWeek && task.date <= shiftDate(startOfWeek, 6) && isValidHabitValue(habit, task.value)).map((task) => task.date)])
     return loggedDates.size < habit.schedule.count
   }
   const dayHabits = data.habits.filter((habit) => !habit.archivedAt && scheduledForDay(habit, selectedDate) && !daySkips.some((skip) => skip.habitId === habit.id))
@@ -831,7 +850,7 @@ function TrackingTaskRow({ task, habit, areaId, index, isNow = false, canComplet
   }}>
     <button type="button" className={`habit-check ${task.completedAt ? 'checked' : ''}`} aria-disabled={!canComplete} disabled={!canComplete} aria-label={`${!canComplete ? 'Planned' : task.completedAt ? 'Undo' : habit?.tracking === 'number' ? 'Log' : 'Complete'} ${task.title}`} onClick={toggle}>{task.completedAt && <Check size={13} />}</button>
     {!canComplete && <span className="planned-tag">PLANNED</span>}
-    <button type="button" className="daily-task-copy" aria-label={`Edit ${task.title}`} onClick={onOpenEdit}><strong>{task.title}</strong>{isNow && task.time && <small>NOW · {task.time}</small>}{!isNow && task.time && <small>{task.time}</small>}{habit && taskHasCustomName && <small>{habit.name}</small>}{taskLog?.note && <small>{taskLog.note}</small>}</button>
+    <button type="button" className="daily-task-copy" aria-label={`Edit ${task.title}`} onClick={onOpenEdit}><strong>{task.title}</strong>{isNow && task.time && <small>NOW · {task.time}</small>}{!isNow && task.time && <small>{task.time}</small>}{habit && taskHasCustomName && <small>{habit.name}</small>}{task.note && <small className="daily-task-note">{task.note}</small>}</button>
     {habit?.tracking === 'number' && task.completedAt && typeof task.value === 'number' && <button type="button" className="daily-task-value" aria-label={`Edit ${task.title} value`} onClick={() => setEditing(true)}>{valueLabel(habit, task.value)}</button>}
     <div className="daily-task-actions">{actionsOpen ? <>{reorderEnabled && <><button type="button" className="icon-button daily-task-remove reorder-button" aria-label={`Move ${task.title} up`} title="Move up" disabled={index === 0} onClick={() => void onMove(task, areaId, index - 1)}><ChevronUp size={14} /></button><button type="button" className="icon-button daily-task-remove reorder-button" aria-label={`Move ${task.title} down`} title="Move down" onClick={() => void onMove(task, areaId, index + 1)}><ChevronDown size={14} /></button></>}<button type="button" className="icon-button daily-task-remove" aria-label={`Edit task ${task.title}`} title="Edit task" onClick={() => { onOpenEdit(); setActionsOpen(false) }}><Pencil size={14} /></button><button className="icon-button note-action daily-task-remove" title={`Remove ${task.title}`} aria-label={`Remove ${task.title}`} onClick={() => onDelete(task)}><X size={15} /></button></> : <button type="button" className="icon-button daily-task-overflow" aria-label={`More actions for ${task.title}`} onClick={() => setActionsOpen(true)}><MoreHorizontal size={16} /></button>}</div>
     {editing && habit?.tracking === 'number' && <div className="daily-task-editor"><LogEditor habit={habit} log={taskLog} onSave={async (value, note) => { await onComplete(task, value, note); setEditing(false) }} onCancel={() => setEditing(false)} /></div>}
@@ -845,11 +864,10 @@ function DirectLogRow({ log, habit, date, canEdit = true, onLog, onToggle }: {
 }) {
   const [editing, setEditing] = useState(false)
   if (!habit) return null
-  const missingNumericValue = habit.tracking === 'number' && typeof log.value !== 'number'
   return <article className="daily-task-row is-complete direct-log-row">
-    {habit.tracking === 'check' ? <button type="button" className="habit-check checked" disabled={!canEdit} aria-label={`Remove ${habit.name} log`} onClick={() => void onToggle(habit, date)}><Check size={13} /></button> : typeof log.value === 'number' ? <button type="button" className="daily-task-value" disabled={!canEdit} aria-label={`Edit ${habit.name} value`} onClick={() => setEditing((open) => !open)}>{valueLabel(habit, log.value)}</button> : <span className="numeric-missing-indicator" aria-hidden="true">—</span>}
-    <div className="daily-task-copy"><strong>{habit.name}</strong>{missingNumericValue && <small className="numeric-value-missing">Value missing</small>}{log.note && <small>{log.note}</small>}</div>
-    {habit.tracking === 'number' && !editing && <button className="btn btn-ghost btn-xs" disabled={!canEdit} aria-label={`${missingNumericValue ? 'Add' : 'Edit'} ${habit.name} value`} onClick={() => setEditing(true)}>{missingNumericValue ? 'Add value' : 'Edit'}</button>}
+    <button type="button" className="habit-check checked" disabled={!canEdit} aria-label={`Remove ${habit.name} log`} onClick={() => void onToggle(habit, date)}><Check size={13} /></button>
+    <div className="daily-task-copy"><strong>{habit.name}</strong>{log.note && <small className="daily-task-note">{log.note}</small>}</div>
+    {habit.tracking === 'number' && <button type="button" className="daily-task-value" disabled={!canEdit} aria-label={`Edit ${habit.name} value`} onClick={() => setEditing((open) => !open)}>{valueLabel(habit, log.value)}</button>}
     {editing && habit.tracking === 'number' && <div className="daily-task-editor"><LogEditor habit={habit} log={log} onSave={async (value, note) => { await onLog(habit, value, note, date); setEditing(false) }} onCancel={() => setEditing(false)} /></div>}
   </article>
 }

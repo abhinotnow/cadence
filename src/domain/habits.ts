@@ -1,6 +1,12 @@
 import { dateFromKey, shiftDate } from './dates'
 import type { Habit } from './types'
 
+export function isValidHabitValue(habit: Habit, value: true | number | undefined): boolean {
+  return habit.tracking === 'number'
+    ? typeof value === 'number' && Number.isFinite(value) && value >= 0
+    : value === true
+}
+
 export function isHabitScheduledOn(habit: Habit, date: string): boolean {
   if (date < habit.startsOn || (habit.archivedAt && date > habit.archivedAt.slice(0, 10))) return false
   if (habit.schedule.type === 'daily') return true
