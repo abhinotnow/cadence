@@ -238,6 +238,9 @@ h3 { font-size: 18px; font-weight: 700; }
 .habit-status, .weekly-progress { font-family: 'Silkscreen', ui-monospace, monospace; font-size: 11px; }
 .daily-task-row.is-now { min-height: 62px; border-left: 6px solid var(--pixel-accent); background: var(--cream); }
 .daily-task-row { touch-action: pan-y; }
+.direct-log-row { grid-template-columns: 26px minmax(0, 1fr) auto; }
+.numeric-missing-indicator { display: grid; width: 26px; height: 26px; place-items: center; color: var(--muted); font-family: 'Pixelify Sans', sans-serif; font-size: 18px; }
+.numeric-value-missing { color: var(--muted); }
 .daily-task-row.is-draggable { cursor: grab; }
 .daily-task-row.is-draggable:active { cursor: grabbing; }
 .daily-task-row.is-pointer-dragging { position: relative; z-index: 20; opacity: .55; outline: 2px dashed var(--pixel-accent); pointer-events: none; touch-action: none; transition: none; will-change: transform; }

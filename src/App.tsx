@@ -845,10 +845,11 @@ function DirectLogRow({ log, habit, date, canEdit = true, onLog, onToggle }: {
 }) {
   const [editing, setEditing] = useState(false)
   if (!habit) return null
+  const missingNumericValue = habit.tracking === 'number' && typeof log.value !== 'number'
   return <article className="daily-task-row is-complete direct-log-row">
-    {habit.tracking === 'check' ? <button type="button" className="habit-check checked" disabled={!canEdit} aria-label={`Remove ${habit.name} log`} onClick={() => void onToggle(habit, date)}><Check size={13} /></button> : <button type="button" className="daily-task-value" disabled={!canEdit} aria-label={typeof log.value === 'number' ? `Edit ${habit.name} value` : `Add missing value for ${habit.name}`} onClick={() => setEditing((open) => !open)}>{typeof log.value === 'number' ? valueLabel(habit, log.value) : 'ADD VALUE'}</button>}
-    <div className="daily-task-copy"><strong>{habit.name}</strong>{log.note && <small>{log.note}</small>}</div>
-    {habit.tracking === 'number' && !editing && <button className="btn btn-ghost btn-xs" onClick={() => setEditing(true)}>Edit</button>}
+    {habit.tracking === 'check' ? <button type="button" className="habit-check checked" disabled={!canEdit} aria-label={`Remove ${habit.name} log`} onClick={() => void onToggle(habit, date)}><Check size={13} /></button> : typeof log.value === 'number' ? <button type="button" className="daily-task-value" disabled={!canEdit} aria-label={`Edit ${habit.name} value`} onClick={() => setEditing((open) => !open)}>{valueLabel(habit, log.value)}</button> : <span className="numeric-missing-indicator" aria-hidden="true">—</span>}
+    <div className="daily-task-copy"><strong>{habit.name}</strong>{missingNumericValue && <small className="numeric-value-missing">Value missing</small>}{log.note && <small>{log.note}</small>}</div>
+    {habit.tracking === 'number' && !editing && <button className="btn btn-ghost btn-xs" disabled={!canEdit} aria-label={`${missingNumericValue ? 'Add' : 'Edit'} ${habit.name} value`} onClick={() => setEditing(true)}>{missingNumericValue ? 'Add value' : 'Edit'}</button>}
     {editing && habit.tracking === 'number' && <div className="daily-task-editor"><LogEditor habit={habit} log={log} onSave={async (value, note) => { await onLog(habit, value, note, date); setEditing(false) }} onCancel={() => setEditing(false)} /></div>}
   </article>
 }
