@@ -404,11 +404,11 @@ h3 { font-size: 13px; font-weight: 590; }
 @media (max-width: 700px) {
   .desktop-sidebar { display: none; }
   .main-column { margin-left: 0; }
-  .topbar { height: 54px; justify-content: space-between; padding: 0 18px; }
+  .topbar { height: calc(54px + env(safe-area-inset-top)); justify-content: space-between; padding: env(safe-area-inset-top) 18px 0; }
   .mobile-brand { display: flex; font-size: 13px; }
   .mobile-brand .brand-glyph { transform: scale(.9); transform-origin: left center; }
   .local-label { display: none; }
-  .page-content { width: auto; min-height: calc(100vh - 54px); padding: 31px 19px calc(96px + env(safe-area-inset-bottom)); }
+  .page-content { width: auto; min-height: calc(100vh - 54px - env(safe-area-inset-top)); padding: 31px 19px calc(96px + env(safe-area-inset-bottom)); }
   .area-list-cards { margin-right: -15px; }
   .area-list-cards .area-section { flex-basis: 88%; }
   .demo-banner { align-items: flex-start; margin-top: -9px; padding: 10px; }
@@ -547,6 +547,13 @@ h3 { font-size: 15px; }
 
 @media (max-width: 700px) {
   .page-content { width: auto; padding: 30px 20px calc(100px + env(safe-area-inset-bottom)); }
+  .icon-button { width: 40px; height: 40px; }
+  .date-actions .icon-button, .date-picker-label { width: 40px; height: 40px; }
+  .date-actions .btn { min-height: 40px; }
+  .btn-xs { min-height: 36px; }
+  .area-actions .btn { min-height: 42px; }
+  .habit-check { width: 26px; height: 26px; flex-basis: 26px; }
+  .day-view-switch .btn { min-height: 38px; padding-inline: 11px; }
   h1 { font-size: 32px; }
   .today-heading { margin-bottom: 28px; }
   .day-summary { margin-top: 20px; font-size: 13px; }
