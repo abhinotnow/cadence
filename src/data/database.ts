@@ -109,7 +109,8 @@ export async function loadAppData(): Promise<AppData> {
     readStore<AreaDayNote>('areaNotes'),
     readStore<AppSettings>('settings'),
   ])
-  let settings = settingsRows[0] ?? { id: 'app', theme: 'system', accent: 'blue', setupComplete: false }
+  let settings: AppSettings = settingsRows[0] ?? { id: 'app', theme: 'system', accent: 'blue', setupComplete: false, motion: 'calm', hapticsEnabled: true, dayBoundaryHour: 4, notificationsEnabled: false }
+  settings = { ...settings, motion: settings.motion ?? 'calm', hapticsEnabled: settings.hapticsEnabled ?? true, dayBoundaryHour: settings.dayBoundaryHour ?? 4, notificationsEnabled: settings.notificationsEnabled ?? false }
   if (!settings.vaultId) {
     settings = { ...settings, vaultId: makeId() }
     await put('settings', settings)
@@ -199,7 +200,7 @@ export async function loadSyncSnapshot(): Promise<SyncSnapshot> {
 export async function loadVaultSnapshot(): Promise<VaultSnapshot> {
   const data = await loadAppData()
   const tombstones = await readStore<SyncSnapshot['tombstones'][number]>('syncTombstones')
-  return { vaultId: data.settings.vaultId!, exportedAt: Date.now(), settings: { theme: data.settings.theme, accent: data.settings.accent, setupComplete: data.settings.setupComplete }, areas: data.areas, habits: data.habits, logs: data.logs, tasks: data.tasks, skips: data.skips, areaNotes: data.areaNotes, tombstones }
+  return { vaultId: data.settings.vaultId!, exportedAt: Date.now(), settings: { theme: data.settings.theme, accent: data.settings.accent, setupComplete: data.settings.setupComplete, motion: data.settings.motion, hapticsEnabled: data.settings.hapticsEnabled, dayBoundaryHour: data.settings.dayBoundaryHour, notificationsEnabled: data.settings.notificationsEnabled }, areas: data.areas, habits: data.habits, logs: data.logs, tasks: data.tasks, skips: data.skips, areaNotes: data.areaNotes, tombstones }
 }
 
 type VaultChoice = Record<string, 'local' | 'incoming'>
@@ -247,13 +248,13 @@ export async function applyVaultSnapshot(snapshot: VaultSnapshot, choices: Vault
   for (const item of liveSkips) tx.objectStore('habitSkips').put(item)
   for (const item of areaNotes) tx.objectStore('areaNotes').put(item)
   for (const item of tombstones) tx.objectStore('syncTombstones').put(item)
-  tx.objectStore('settings').put({ ...settings, ...(replace ? snapshot.settings : {}), vaultId: snapshot.vaultId, setupComplete: replace ? snapshot.settings.setupComplete : settings.setupComplete || areas.length > 0 || habits.length > 0 })
+  tx.objectStore('settings').put({ ...settings, ...(replace ? snapshot.settings : {}), motion: replace ? snapshot.settings.motion ?? 'calm' : settings.motion, hapticsEnabled: replace ? snapshot.settings.hapticsEnabled ?? true : settings.hapticsEnabled, dayBoundaryHour: replace ? snapshot.settings.dayBoundaryHour ?? 4 : settings.dayBoundaryHour, notificationsEnabled: replace ? snapshot.settings.notificationsEnabled ?? false : settings.notificationsEnabled, vaultId: snapshot.vaultId, setupComplete: replace ? snapshot.settings.setupComplete : settings.setupComplete || areas.length > 0 || habits.length > 0 })
   await transactionDone(tx)
   notifyLocalDataChange()
 }
 
 export async function applySyncSnapshot(snapshot: SyncSnapshot): Promise<void> {
-  const settings = (await readStore<AppSettings>('settings'))[0] ?? { id: 'app', theme: 'system', accent: 'blue', setupComplete: false }
+  const settings = (await readStore<AppSettings>('settings'))[0] ?? { id: 'app', theme: 'system', accent: 'blue', setupComplete: false, motion: 'calm', hapticsEnabled: true, dayBoundaryHour: 4, notificationsEnabled: false }
   const nextSettings = { ...settings, setupComplete: settings.setupComplete || snapshot.areas.length > 0 || snapshot.habits.length > 0 }
   const db = await openDatabase()
   const tx = db.transaction(['areas', 'habits', 'logs', 'tasks', 'habitSkips', 'areaNotes', 'syncTombstones', 'syncState', 'settings'], 'readwrite')
@@ -285,7 +286,7 @@ export async function createStarterAreas(names: string[]): Promise<void> {
 
 export async function completeSetup(areas: Area[], habits: Habit[]): Promise<void> {
   const previousSettings = (await readStore<AppSettings>('settings'))[0]
-  const settings: AppSettings = { ...previousSettings, id: 'app', theme: previousSettings?.theme ?? 'system', accent: previousSettings?.accent ?? 'blue', setupComplete: true, vaultId: previousSettings?.vaultId ?? makeId() }
+  const settings: AppSettings = { ...previousSettings, id: 'app', theme: previousSettings?.theme ?? 'system', accent: previousSettings?.accent ?? 'blue', setupComplete: true, motion: previousSettings?.motion ?? 'calm', hapticsEnabled: previousSettings?.hapticsEnabled ?? true, dayBoundaryHour: previousSettings?.dayBoundaryHour ?? 4, notificationsEnabled: previousSettings?.notificationsEnabled ?? false, vaultId: previousSettings?.vaultId ?? makeId() }
   const db = await openDatabase()
   const tx = db.transaction(['areas', 'habits', 'settings'], 'readwrite')
   for (const area of areas) tx.objectStore('areas').put({ ...area, updatedAt: Date.now() })

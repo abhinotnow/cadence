@@ -15,14 +15,16 @@ export type MetricSummary = {
   targetMetCount: number | null
 }
 
-export function periodBounds(period: MetricPeriod, logs: HabitLog[], now = new Date()): { start: string; end: string } {
-  const end = localDateKey(now)
+export function periodBounds(period: MetricPeriod, logs: HabitLog[], now = new Date(), dayBoundaryHour = 4): { start: string; end: string } {
+  const effectiveNow = new Date(now)
+  if (effectiveNow.getHours() < dayBoundaryHour) effectiveNow.setDate(effectiveNow.getDate() - 1)
+  const end = localDateKey(effectiveNow)
   if (period === 'week') {
-    const weekday = now.getDay()
+    const weekday = effectiveNow.getDay()
     return { start: shiftDate(end, -((weekday + 6) % 7)), end }
   }
-  if (period === 'month') return { start: localDateKey(new Date(now.getFullYear(), now.getMonth(), 1)), end }
-  if (period === 'year') return { start: localDateKey(new Date(now.getFullYear(), 0, 1)), end }
+  if (period === 'month') return { start: localDateKey(new Date(effectiveNow.getFullYear(), effectiveNow.getMonth(), 1)), end }
+  if (period === 'year') return { start: localDateKey(new Date(effectiveNow.getFullYear(), 0, 1)), end }
   const firstLog = logs.map((log) => log.date).sort()[0]
   return { start: firstLog ?? end, end }
 }
@@ -46,13 +48,13 @@ function expectedCount(habit: Habit, start: string, end: string): number | null 
   return count
 }
 
-export function summarizeHabit(habit: Habit, allLogs: HabitLog[], period: MetricPeriod, now = new Date(), allTasks: TrackingTask[] = []): MetricSummary {
+export function summarizeHabit(habit: Habit, allLogs: HabitLog[], period: MetricPeriod, now = new Date(), allTasks: TrackingTask[] = [], dayBoundaryHour = 4): MetricSummary {
   const taskLogs: HabitLog[] = allTasks.filter((task) => task.habitId === habit.id && task.completedAt && task.value !== undefined).map((task) => ({
     id: `task:${task.id}`, habitId: habit.id, areaId: task.areaId, date: task.date, value: task.value!, note: task.note ?? '',
     createdAt: task.completedAt!, updatedAt: task.updatedAt ?? task.completedAt!, taskTitle: task.title,
   }))
   const habitLogs = [...allLogs.filter((log) => log.habitId === habit.id), ...taskLogs]
-  const bounds = periodBounds(period, habitLogs, now)
+  const bounds = periodBounds(period, habitLogs, now, dayBoundaryHour)
   const logs = habitLogs.filter((log) => log.date >= bounds.start && log.date <= bounds.end)
   const dayTotals = new Map<string, number>()
   for (const log of logs) if (typeof log.value === 'number') dayTotals.set(log.date, (dayTotals.get(log.date) ?? 0) + log.value)

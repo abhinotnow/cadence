@@ -1,5 +1,6 @@
 export type AreaColor = 'sage' | 'blue' | 'sand' | 'rose' | 'violet' | 'teal'
 export type AccentColor = 'blue' | 'lavender' | 'rose' | 'teal' | 'sand'
+export type MotionPreference = 'off' | 'calm' | 'lively'
 
 export type Area = {
   id: string
@@ -91,6 +92,10 @@ export type AppSettings = {
   theme: 'system' | 'light' | 'dark'
   accent: AccentColor
   setupComplete: boolean
+  motion: MotionPreference
+  hapticsEnabled: boolean
+  dayBoundaryHour: number
+  notificationsEnabled: boolean
   vaultId?: string
 }
 
@@ -107,6 +112,6 @@ export type AppData = {
 export type VaultSnapshot = Pick<AppData, 'areas' | 'habits' | 'logs' | 'tasks' | 'skips' | 'areaNotes'> & {
   vaultId: string
   exportedAt: number
-  settings: Pick<AppSettings, 'theme' | 'accent' | 'setupComplete'>
+  settings: Pick<AppSettings, 'theme' | 'accent' | 'setupComplete'> & Partial<Pick<AppSettings, 'motion' | 'hapticsEnabled' | 'dayBoundaryHour' | 'notificationsEnabled'>>
   tombstones: SyncTombstone[]
 }

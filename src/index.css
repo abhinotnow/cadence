@@ -199,6 +199,8 @@ h3 { font-size: 13px; font-weight: 590; }
 .daily-task-remove { width: 36px; height: 36px; }
 .daily-task-editor { grid-column: 2 / -1; width: 100%; padding: 2px 0 8px; }
 .daily-task-editor .log-editor { margin-top: 2px; }
+.daily-task-title-editor { display: flex; min-width: 0; grid-column: 2 / -1; align-items: center; gap: 6px; }
+.daily-task-title-editor .input { min-width: 70px; flex: 1; }
 .habit-task-list { margin-top: 6px; border-top: 1px solid color-mix(in srgb, var(--line) 65%, transparent); }
 .habit-task-item { display: flex; min-height: 39px; flex-wrap: wrap; align-items: center; gap: 9px; padding: 4px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); color: var(--muted); font-size: 11px; }
 .habit-task-item > span { min-width: 0; flex: 1; }
@@ -630,7 +632,16 @@ h3 { font-size: 15px; }
   .area-content { animation: none; }
 }
 
+html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="off"] *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+html[data-motion="lively"] .area-content { animation-duration: 320ms; }
+
 .account-section { margin-bottom: 34px; }
+.preference-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+.preference-row > div:first-child, .preference-row > span { display: grid; gap: 3px; }
+.preference-row strong { font-size: 13px; font-weight: 600; }
+.preference-row small { max-width: 52ch; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.preference-row .join { flex: 0 0 auto; }
+.day-boundary-select { min-width: 92px; }
 .vault-section > .section-heading > svg { color: var(--muted); flex: 0 0 auto; }
 .vault-privacy { max-width: 58ch; margin: -5px 0 18px; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .vault-action-block { display: grid; gap: 12px; padding: 16px 0; border-top: 1px solid var(--line); }
