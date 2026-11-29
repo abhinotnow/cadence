@@ -23,7 +23,16 @@ When a habit is expected: every day, selected days, a weekly frequency, or no sc
 A habit-level direct entry for a date, with an optional note. Numeric habits allow one direct entry per date. Completed task values are stored separately and added to the direct value to calculate that day's total.
 
 **Tracking task**  
-A dated item linked to a habit. Its custom name is optional and defaults to the habit name. A habit can have multiple tasks on the same date. Completing a task records its done state or numeric value and optional note. Its name remains in that day's record; tasks are not general-purpose reminders or separate metrics.
+A dated item that may be linked to a habit. A plain task is allowed and stays out of Metrics. A habit can have multiple linked tasks on the same date. Completing a linked task records its done state or numeric value and optional note. Its name remains in that day's record.
+
+**Plain task**
+A dated task with no habit link. It appears in Today and never affects habit metrics.
+
+**Reminder**
+An optional daily local notification in the native iPhone app. It is separate from tasks and habit logs. The browser version cannot reliably schedule it.
+
+**Vault**
+The local records stored in IndexedDB on one device, identified by a stable vault ID. An encrypted `.cadence` file is a manual backup or transfer snapshot, not live sync.
 
 **Direct log**  
 A habit-level way to record a habit without creating a tracking task.
@@ -46,7 +55,7 @@ Reflection or context attached to one area on one date.
 ## Language to avoid
 
 - Use **habit log** or **log** instead of the ambiguous “activity entry.”
-- Use **tracking task** when referring to a planned habit occurrence. Do not call it a reminder or imply that Cadence is a general to-do list.
+- Use **tracking task** for dated Today items, whether or not they link to a habit. Do not call a task a reminder.
 - Use **Not logged** for a scheduled date without a record. Do not store or label it as a failure.
 - Keep **logging consistency** and **target attainment** separate.
 - Use **area** and **habit** in the product model; “activity” may describe what happened in plain language, but is not a separate reusable record type.

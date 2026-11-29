@@ -15,7 +15,8 @@ import { syncUserData } from './data/sync'
 import { formatDate, shiftDate, todayKey } from './domain/dates'
 import { isHabitScheduledOn, weekStart, formatTarget } from './domain/habits'
 import { dateRange, monthLabel, summarizeHabit, valueLabel, type MetricPeriod } from './domain/metrics'
-import type { AccentColor, AppData, AppSettings, Area, AreaColor, Habit, HabitLog, HabitSchedule, HabitSkip, HabitTarget, TrackingTask, VaultSnapshot } from './domain/types'
+import type { AccentColor, AppData, AppSettings, Area, AreaColor, Habit, HabitLog, HabitSchedule, HabitSkip, HabitTarget, LocalReminder, TrackingTask, VaultSnapshot } from './domain/types'
+import { cancelLocalReminder, nativeNotificationsAvailable, provideHapticFeedback, scheduleLocalReminder } from './platform/capabilities'
 
 type Page = 'today' | 'metrics' | 'manage'
 type ThemeChoice = AppSettings['theme']
@@ -64,9 +65,7 @@ function useAppearance(theme: ThemeChoice, accent: AccentColor, motion: AppSetti
   }, [theme, accent, motion])
 }
 
-function giveHapticFeedback(enabled: boolean): void {
-  if (enabled && typeof navigator !== 'undefined' && 'vibrate' in navigator) navigator.vibrate?.(8)
-}
+function giveHapticFeedback(enabled: boolean): void { void provideHapticFeedback(enabled) }
 
 export default function App() {
   const [data, setData] = useState<AppData | null>(null)
@@ -664,9 +663,63 @@ function ManagePage({ data, onRefresh, onAddArea, onSettings, onMessage, user, a
       <label className="preference-row"><span><strong>Day starts at</strong><small>Late-night entries stay with the previous day.</small></span><select className="select select-sm day-boundary-select" value={data.settings.dayBoundaryHour} onChange={(event) => void onSettings({ dayBoundaryHour: Number(event.target.value) })}>{Array.from({ length: 7 }, (_, hour) => <option key={hour} value={hour}>{String(hour).padStart(2, '0')}:00</option>)}</select></label>
       <div className="storage-status"><span className="local-indicator" />Saved on this device<span className="storage-separator">·</span>Works offline</div>
     </section>
+    <ReminderSection settings={data.settings} onSettings={onSettings} onMessage={onMessage} />
     <VaultSection onRefresh={onRefresh} onMessage={onMessage} />
     <AccountSection user={user} authReady={authReady} syncing={syncing} syncError={syncError} onMigrate={onMigrate} />
   </>
+}
+
+function ReminderSection({ settings, onSettings, onMessage }: { settings: AppSettings; onSettings: (patch: Partial<AppSettings>) => void; onMessage: (message: string) => void }) {
+  const [title, setTitle] = useState('');
+  const [time, setTime] = useState('09:00');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const native = nativeNotificationsAvailable();
+  const updateReminder = async (reminder: LocalReminder) => {
+    setBusy(true); setError('');
+    try {
+      if (reminder.enabled) {
+        const result = await scheduleLocalReminder(reminder);
+        if (result !== 'granted') throw new Error(result === 'denied' ? 'Notification permission was not granted. Enable it in iPhone Settings to use reminders.' : 'Local reminders are available in the iPhone app, not in this browser.');
+      } else await cancelLocalReminder(reminder.id);
+      onSettings({ reminders: settings.reminders.map((item) => item.id === reminder.id ? reminder : item), notificationsEnabled: settings.reminders.some((item) => item.id === reminder.id ? reminder.enabled : item.enabled) });
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not update this reminder.'); }
+    finally { setBusy(false); }
+  };
+  const addReminder = async (event: FormEvent) => {
+    event.preventDefault();
+    const [hour, minute] = time.split(':').map(Number);
+    const reminder: LocalReminder = { id: newId(), title: title.trim(), hour: hour ?? 9, minute: minute ?? 0, enabled: true };
+    if (!reminder.title) return;
+    setBusy(true); setError('');
+    try {
+      const result = await scheduleLocalReminder(reminder);
+      if (result !== 'granted') throw new Error(result === 'denied' ? 'Notification permission was not granted. Enable it in iPhone Settings to use reminders.' : 'Local reminders are available in the iPhone app, not in this browser.');
+      onSettings({ reminders: [...settings.reminders, reminder], notificationsEnabled: true }); setTitle(''); onMessage('Daily reminder scheduled');
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not schedule this reminder.'); }
+    finally { setBusy(false); }
+  };
+  const removeReminder = async (reminder: LocalReminder) => {
+    setBusy(true); setError('');
+    try { await cancelLocalReminder(reminder.id); const reminders = settings.reminders.filter((item) => item.id !== reminder.id); onSettings({ reminders, notificationsEnabled: reminders.some((item) => item.enabled) }); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not cancel this reminder.'); }
+    finally { setBusy(false); }
+  };
+  return <section className="manage-section"><div className="section-heading"><div><h2>Reminders</h2><p>Optional daily notifications scheduled on this iPhone.</p></div></div>
+    {!native && <p className="account-unavailable">Local scheduled reminders are available in the iPhone app. This browser cannot reliably schedule them.</p>}
+    {settings.reminders.map((reminder) => <ReminderRow key={reminder.id} reminder={reminder} native={native} busy={busy} onSave={(updated) => void updateReminder(updated)} onRemove={() => void removeReminder(reminder)} />)}
+    {native && <form className="manage-add-area reminder-add" onSubmit={(event) => void addReminder(event)}><input className="input input-sm" aria-label="Reminder message" placeholder="Reminder message" value={title} onChange={(event) => setTitle(event.target.value)} /><input className="input input-sm" type="time" aria-label="Reminder time" value={time} onChange={(event) => setTime(event.target.value)} /><button className="btn btn-ghost btn-sm" disabled={busy || !title.trim()}><Plus size={14} />Add reminder</button></form>}
+    {error && <p className="form-error" role="alert">{error}</p>}
+  </section>
+}
+
+function ReminderRow({ reminder, native, busy, onSave, onRemove }: { reminder: LocalReminder; native: boolean; busy: boolean; onSave: (reminder: LocalReminder) => void; onRemove: () => void }) {
+  const [title, setTitle] = useState(reminder.title);
+  const [time, setTime] = useState(`${String(reminder.hour).padStart(2, '0')}:${String(reminder.minute).padStart(2, '0')}`);
+  useEffect(() => { setTitle(reminder.title); setTime(`${String(reminder.hour).padStart(2, '0')}:${String(reminder.minute).padStart(2, '0')}`) }, [reminder.title, reminder.hour, reminder.minute]);
+  const [hour, minute] = time.split(':').map(Number);
+  const changed = title.trim() !== reminder.title || hour !== reminder.hour || minute !== reminder.minute;
+  return <div className="preference-row"><label className="field reminder-fields"><span className="sr-only">Reminder title</span><input className="input input-sm" aria-label="Reminder title" value={title} onChange={(event) => setTitle(event.target.value)} /><input className="input input-sm" aria-label="Reminder time" type="time" value={time} onChange={(event) => setTime(event.target.value)} /></label><input className="toggle toggle-sm" type="checkbox" aria-label={`Enable ${reminder.title}`} checked={reminder.enabled} disabled={!native || busy} onChange={(event) => onSave({ ...reminder, enabled: event.target.checked })} />{changed && <button className="btn btn-primary btn-xs" disabled={busy || !title.trim()} onClick={() => onSave({ ...reminder, title: title.trim(), hour: hour ?? reminder.hour, minute: minute ?? reminder.minute })}>Save</button>}<button className="btn btn-ghost btn-xs" disabled={busy} onClick={onRemove}>Cancel</button></div>
 }
 
 type VaultConflict = { id: string; label: string; local: string; incoming: string }
