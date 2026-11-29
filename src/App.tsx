@@ -432,6 +432,7 @@ function TodayPage({ data, selectedDate, setSelectedDate, view, onViewChange, on
   const [activeCard, setActiveCard] = useState(0)
   const [finishingAreas, setFinishingAreas] = useState<Set<string>>(new Set())
   const [showFinale, setShowFinale] = useState(false)
+  const finaleTimer = useRef<number | null>(null)
   const previousAreaStatus = useRef<{ date: string; status: Map<string, boolean> }>({ date: '', status: new Map() })
   const touchStart = useRef<number | null>(null)
   const today = todayKey(data.settings.dayBoundaryHour)
@@ -507,6 +508,7 @@ function TodayPage({ data, selectedDate, setSelectedDate, view, onViewChange, on
     if (carouselRevealTimer.current !== null) window.clearTimeout(carouselRevealTimer.current)
     if (deckPromoteTimer.current !== null) window.clearTimeout(deckPromoteTimer.current)
     if (deckClearTimer.current !== null) window.clearTimeout(deckClearTimer.current)
+    if (finaleTimer.current !== null) window.clearTimeout(finaleTimer.current)
   }, [])
   const swipeDeck = (delta: number) => {
     if (deckSwipe || shownEntries.length < 2) return
@@ -592,7 +594,7 @@ function TodayPage({ data, selectedDate, setSelectedDate, view, onViewChange, on
     return () => window.removeEventListener('keydown', onShortcut)
   }, [selectedDate, today])
 
-  useEffect(() => { setDeckIndex(0); setShowDone(false); setActiveCard(0); setShowFinale(false); setFinishingAreas(new Set()); setDeckSwipe(null); setDeckExitAreaId(null); pendingCarouselArea.current = null; if (carouselRevealTimer.current !== null) window.clearTimeout(carouselRevealTimer.current); if (deckPromoteTimer.current !== null) window.clearTimeout(deckPromoteTimer.current); if (deckClearTimer.current !== null) window.clearTimeout(deckClearTimer.current) }, [selectedDate, view])
+  useEffect(() => { setDeckIndex(0); setShowDone(false); setActiveCard(0); setShowFinale(false); if (finaleTimer.current !== null) window.clearTimeout(finaleTimer.current); finaleTimer.current = null; setFinishingAreas(new Set()); setDeckSwipe(null); setDeckExitAreaId(null); pendingCarouselArea.current = null; if (carouselRevealTimer.current !== null) window.clearTimeout(carouselRevealTimer.current); if (deckPromoteTimer.current !== null) window.clearTimeout(deckPromoteTimer.current); if (deckClearTimer.current !== null) window.clearTimeout(deckClearTimer.current) }, [selectedDate, view])
   useLayoutEffect(() => {
     const previous = previousAreaStatus.current
     const next = new Map(entries.map((item) => [item.area.id, item.finished]))
@@ -612,12 +614,10 @@ function TodayPage({ data, selectedDate, setSelectedDate, view, onViewChange, on
     }
     setFinishingAreas((current) => { const next = new Set(current); next.delete(areaId); return next })
     const allDone = entries.length > 0 && entries.every((item) => item.finished)
-    const finaleKey = `cadence-finale:design-v3:${selectedDate}`
-    const finalePlayed = !import.meta.env.DEV && localStorage.getItem(finaleKey)
-    if (allDone && selectedDate === today && data.settings.motion === 'lively' && (data.settings.celebrationsEnabled ?? true) && !finalePlayed) {
-      if (!import.meta.env.DEV) localStorage.setItem(finaleKey, 'played')
+    if (allDone && selectedDate === today && data.settings.motion === 'lively' && (data.settings.celebrationsEnabled ?? true)) {
+      if (finaleTimer.current !== null) window.clearTimeout(finaleTimer.current)
       setShowFinale(true)
-      window.setTimeout(() => setShowFinale(false), 3400)
+      finaleTimer.current = window.setTimeout(() => { setShowFinale(false); finaleTimer.current = null }, 3400)
     }
   }
   const beginAreaFinishAnimation = (areaId: string) => {
@@ -690,7 +690,7 @@ function TodayPage({ data, selectedDate, setSelectedDate, view, onViewChange, on
       return <button key={date} disabled={date > today} className={date === selectedDate ? 'is-selected' : ''} onClick={() => { setSelectedDate(date); setMonthOpen(false) }}>{Number(date.slice(-2))}<i className={pip} /></button>
     })}</div><button className="btn btn-primary btn-block" onClick={() => { setSelectedDate(today); setMonthOpen(false) }}>GO TO TODAY</button></section></div>}
     {planOpen && <TaskPanel areaId={data.areas.find((area) => !area.archivedAt)!.id} areas={data.areas.filter((area) => !area.archivedAt)} allHabits={data.habits.filter((habit) => !habit.archivedAt)} habits={data.habits.filter((habit) => !habit.archivedAt)} selectedDate={selectedDate} onClose={() => setPlanOpen(false)} onCreateTask={onCreateTask} onCreateHabit={onCreateHabit} />}
-    {showFinale && <button className="completion-finale" aria-label="Close celebration" onClick={() => setShowFinale(false)}><span className="wave-bars">{[16, 36, 64, 92, 116, 128, 116, 92, 64, 36, 16, 10].map((height, index) => <i key={index} style={{ '--bar-height': `${height}px`, '--bar-index': index } as CSSProperties} />)}</span><strong>ALL IN RHYTHM</strong><span className="label-caps">TAP TO CLOSE</span></button>}
+    {showFinale && <button className="completion-finale" aria-label="Close celebration" onClick={() => { if (finaleTimer.current !== null) window.clearTimeout(finaleTimer.current); finaleTimer.current = null; setShowFinale(false) }}><span className="wave-bars">{[16, 36, 64, 92, 116, 128, 116, 92, 64, 36, 16, 10].map((height, index) => <i key={index} style={{ '--bar-height': `${height}px`, '--bar-index': index } as CSSProperties} />)}</span><strong>ALL IN RHYTHM</strong><span className="label-caps">TAP TO CLOSE</span></button>}
   </>
 }
 

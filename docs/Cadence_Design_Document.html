@@ -302,7 +302,7 @@ html[data-motion=calm] .wl.idle i{animation:none}
 <li>Finishing triggers lift, rise and fold once. The next unfinished area comes to center (Cards) or to the top (Deck) with no extra tap.</li>
 <li>Undo from the tray unticks the last task done in that area. No animation replays, and a habit Log reverts with it.</li>
 <li>Past days complete silently, with no sparks, wave, finale or haptic. Future days cannot be ticked.</li>
-<li><b>Reviewing finished areas:</b> Cards and Deck have a TO DO / DONE switch with counts. DONE shows the finished areas as normal cards. Unticking a task there returns the area to TO DO. The Done tray chips remain as a quick undo.</li><li><b>Last area:</b> only the lift-and-away plays. When it ends, the finished page appears. In Lively with Celebrations on, the finale then plays once on its own opaque screen and closes to the finished page. Nothing plays over the finished page.</li><li>Sparks and the finale never cover card text: they are clipped to the card list and start above the card edge.</li></ul></div>
+<li><b>Reviewing finished areas:</b> Cards and Deck have a TO DO / DONE switch with counts. DONE shows the finished areas as normal cards. Unticking a task there returns the area to TO DO. The Done tray chips remain as a quick undo.</li><li><b>Last area:</b> only the lift-and-away plays. When it ends, the finished page appears. In Lively with Celebrations on, the finale then plays on its own opaque screen and closes to the finished page. If the user undoes a task and completes the day again, the finale plays again. Nothing plays over the finished page.</li><li>Sparks and the finale never cover card text: they are clipped to the card list and start above the card edge.</li></ul></div>
 <div class="card"><h3>Which view when</h3><p>List for planning and reordering. Cards for a glance across areas. Deck for working through one area at a time. The choice is remembered, and Settings sets the default. All three read the same tasks, so switching never loses state.</p></div>
 </div>
 </div>
@@ -394,7 +394,7 @@ html[data-motion=calm] .wl.idle i{animation:none}
 <div class="card"><h3>Off</h3><p>No animation from Cadence. State changes are instant. Haptics and color changes remain. The default when iOS Reduce Motion is on.</p></div>
 <div class="card"><h3>Calm (default)</h3><p>Small confirmations: checkbox stamp (160 ms), finished area lifts away (about 640 ms), tray chip appears. Metrics pages step in as a short wave, 320 ms. No sparks, no overlay, no idle loops. Splash is the quick beat.</p></div>
 <div class="card"><h3>Celebrations switch</h3><p>Turning Celebrations off in Settings removes sparks, the mini wave and the finale. The lift-and-away of a finished area stays. System Reduce Motion starts the app at Off.</p></div>
-<div class="card"><h3>Lively</h3><p>Everything in Calm, slower stamp (320 ms), mini wave and sparks on a finished area, idle breathing logo on Today, and the all-done finale (3 s, once a day, tap to close). Full splash on first run.</p></div>
+<div class="card"><h3>Lively</h3><p>Everything in Calm, slower stamp (320 ms), mini wave and sparks on a finished area, idle breathing logo on Today, and the all-done finale (3 s each time the day becomes fully complete, tap to close). Undoing a task and completing the day again replays the finale. Full splash on first run.</p></div>
 </div>
 <h4>Rules every animation must pass</h4>
 <div class="grid">
