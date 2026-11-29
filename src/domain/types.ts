@@ -1,6 +1,7 @@
 export type AreaColor = 'sage' | 'blue' | 'sand' | 'rose' | 'violet' | 'teal'
 export type AccentColor = 'blue' | 'lavender' | 'rose' | 'teal' | 'sand'
 export type MotionPreference = 'off' | 'calm' | 'lively'
+export type TodayView = 'list' | 'cards' | 'deck'
 
 export type LocalReminder = {
   id: string
@@ -105,6 +106,8 @@ export type AppSettings = {
   dayBoundaryHour: number
   notificationsEnabled: boolean
   reminders: LocalReminder[]
+  todayView: TodayView
+  demoMode?: boolean
   vaultId?: string
 }
 
@@ -121,6 +124,6 @@ export type AppData = {
 export type VaultSnapshot = Pick<AppData, 'areas' | 'habits' | 'logs' | 'tasks' | 'skips' | 'areaNotes'> & {
   vaultId: string
   exportedAt: number
-  settings: Pick<AppSettings, 'theme' | 'accent' | 'setupComplete'> & Partial<Pick<AppSettings, 'motion' | 'hapticsEnabled' | 'dayBoundaryHour' | 'notificationsEnabled' | 'reminders'>>
+  settings: Pick<AppSettings, 'theme' | 'accent' | 'setupComplete'> & Partial<Pick<AppSettings, 'motion' | 'hapticsEnabled' | 'dayBoundaryHour' | 'notificationsEnabled' | 'reminders' | 'todayView' | 'demoMode'>>
   tombstones: SyncTombstone[]
 }

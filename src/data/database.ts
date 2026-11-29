@@ -1,4 +1,5 @@
 import type { AppData, AppSettings, Area, AreaDayNote, Habit, HabitLog, HabitSkip, SyncSnapshot, TrackingTask, VaultSnapshot } from '../domain/types'
+import { shiftDate, todayKey } from '../domain/dates'
 
 const DATABASE_NAME = 'cadence-habits'
 const DATABASE_VERSION = 4
@@ -109,8 +110,8 @@ export async function loadAppData(): Promise<AppData> {
     readStore<AreaDayNote>('areaNotes'),
     readStore<AppSettings>('settings'),
   ])
-  let settings: AppSettings = settingsRows[0] ?? { id: 'app', theme: 'system', accent: 'blue', setupComplete: false, motion: 'calm', hapticsEnabled: true, dayBoundaryHour: 4, notificationsEnabled: false, reminders: [] }
-  settings = { ...settings, motion: settings.motion ?? 'calm', hapticsEnabled: settings.hapticsEnabled ?? true, dayBoundaryHour: settings.dayBoundaryHour ?? 4, notificationsEnabled: settings.notificationsEnabled ?? false, reminders: settings.reminders ?? [] }
+  let settings: AppSettings = settingsRows[0] ?? { id: 'app', theme: 'system', accent: 'blue', setupComplete: false, motion: 'calm', hapticsEnabled: true, dayBoundaryHour: 4, notificationsEnabled: false, reminders: [], todayView: 'list' }
+  settings = { ...settings, motion: settings.motion ?? 'calm', hapticsEnabled: settings.hapticsEnabled ?? true, dayBoundaryHour: settings.dayBoundaryHour ?? 4, notificationsEnabled: settings.notificationsEnabled ?? false, reminders: settings.reminders ?? [], todayView: settings.todayView ?? 'list' }
   if (!settings.vaultId) {
     settings = { ...settings, vaultId: makeId() }
     await put('settings', settings)
@@ -200,7 +201,7 @@ export async function loadSyncSnapshot(): Promise<SyncSnapshot> {
 export async function loadVaultSnapshot(): Promise<VaultSnapshot> {
   const data = await loadAppData()
   const tombstones = await readStore<SyncSnapshot['tombstones'][number]>('syncTombstones')
-  return { vaultId: data.settings.vaultId!, exportedAt: Date.now(), settings: { theme: data.settings.theme, accent: data.settings.accent, setupComplete: data.settings.setupComplete, motion: data.settings.motion, hapticsEnabled: data.settings.hapticsEnabled, dayBoundaryHour: data.settings.dayBoundaryHour, notificationsEnabled: data.settings.notificationsEnabled, reminders: data.settings.reminders }, areas: data.areas, habits: data.habits, logs: data.logs, tasks: data.tasks, skips: data.skips, areaNotes: data.areaNotes, tombstones }
+  return { vaultId: data.settings.vaultId!, exportedAt: Date.now(), settings: { theme: data.settings.theme, accent: data.settings.accent, setupComplete: data.settings.setupComplete, motion: data.settings.motion, hapticsEnabled: data.settings.hapticsEnabled, dayBoundaryHour: data.settings.dayBoundaryHour, notificationsEnabled: data.settings.notificationsEnabled, reminders: data.settings.reminders, todayView: data.settings.todayView, demoMode: data.settings.demoMode }, areas: data.areas, habits: data.habits, logs: data.logs, tasks: data.tasks, skips: data.skips, areaNotes: data.areaNotes, tombstones }
 }
 
 type VaultChoice = Record<string, 'local' | 'incoming'>
@@ -248,7 +249,7 @@ export async function applyVaultSnapshot(snapshot: VaultSnapshot, choices: Vault
   for (const item of liveSkips) tx.objectStore('habitSkips').put(item)
   for (const item of areaNotes) tx.objectStore('areaNotes').put(item)
   for (const item of tombstones) tx.objectStore('syncTombstones').put(item)
-  tx.objectStore('settings').put({ ...settings, ...(replace ? snapshot.settings : {}), motion: replace ? snapshot.settings.motion ?? 'calm' : settings.motion, hapticsEnabled: replace ? snapshot.settings.hapticsEnabled ?? true : settings.hapticsEnabled, dayBoundaryHour: replace ? snapshot.settings.dayBoundaryHour ?? 4 : settings.dayBoundaryHour, notificationsEnabled: replace ? snapshot.settings.notificationsEnabled ?? false : settings.notificationsEnabled, reminders: replace ? snapshot.settings.reminders ?? [] : settings.reminders, vaultId: snapshot.vaultId, setupComplete: replace ? snapshot.settings.setupComplete : settings.setupComplete || areas.length > 0 || habits.length > 0 })
+  tx.objectStore('settings').put({ ...settings, ...(replace ? snapshot.settings : {}), motion: replace ? snapshot.settings.motion ?? 'calm' : settings.motion, hapticsEnabled: replace ? snapshot.settings.hapticsEnabled ?? true : settings.hapticsEnabled, dayBoundaryHour: replace ? snapshot.settings.dayBoundaryHour ?? 4 : settings.dayBoundaryHour, notificationsEnabled: replace ? snapshot.settings.notificationsEnabled ?? false : settings.notificationsEnabled, reminders: replace ? snapshot.settings.reminders ?? [] : settings.reminders, todayView: replace ? snapshot.settings.todayView ?? 'list' : settings.todayView, demoMode: replace ? snapshot.settings.demoMode ?? false : settings.demoMode, vaultId: snapshot.vaultId, setupComplete: replace ? snapshot.settings.setupComplete : settings.setupComplete || areas.length > 0 || habits.length > 0 })
   await transactionDone(tx)
   notifyLocalDataChange()
 }
@@ -286,13 +287,56 @@ export async function createStarterAreas(names: string[]): Promise<void> {
 
 export async function completeSetup(areas: Area[], habits: Habit[]): Promise<void> {
   const previousSettings = (await readStore<AppSettings>('settings'))[0]
-  const settings: AppSettings = { ...previousSettings, id: 'app', theme: previousSettings?.theme ?? 'system', accent: previousSettings?.accent ?? 'blue', setupComplete: true, motion: previousSettings?.motion ?? 'calm', hapticsEnabled: previousSettings?.hapticsEnabled ?? true, dayBoundaryHour: previousSettings?.dayBoundaryHour ?? 4, notificationsEnabled: previousSettings?.notificationsEnabled ?? false, reminders: previousSettings?.reminders ?? [], vaultId: previousSettings?.vaultId ?? makeId() }
+  const settings: AppSettings = { ...previousSettings, id: 'app', theme: previousSettings?.theme ?? 'system', accent: previousSettings?.accent ?? 'blue', setupComplete: true, motion: previousSettings?.motion ?? 'calm', hapticsEnabled: previousSettings?.hapticsEnabled ?? true, dayBoundaryHour: previousSettings?.dayBoundaryHour ?? 4, notificationsEnabled: previousSettings?.notificationsEnabled ?? false, reminders: previousSettings?.reminders ?? [], todayView: previousSettings?.todayView ?? 'list', demoMode: false, vaultId: previousSettings?.vaultId ?? makeId() }
   const db = await openDatabase()
   const tx = db.transaction(['areas', 'habits', 'settings'], 'readwrite')
   for (const area of areas) tx.objectStore('areas').put({ ...area, updatedAt: Date.now() })
   for (const habit of habits) tx.objectStore('habits').put({ ...habit, updatedAt: Date.now() })
   tx.objectStore('settings').put(settings)
   await transactionDone(tx)
+}
+
+export async function startDemoData(): Promise<void> {
+  const db = await openDatabase()
+  const tx = db.transaction(['areas', 'habits', 'logs', 'tasks', 'habitSkips', 'areaNotes', 'settings'], 'readwrite')
+  const names = ['areas', 'habits', 'logs', 'tasks', 'habitSkips', 'areaNotes'] as const
+  const counts = await Promise.all(names.map((name) => requestResult(tx.objectStore(name).count())))
+  if (counts.some((count) => count > 0)) { tx.abort(); throw new Error('Sample data can only start in an empty vault. Your existing records were left unchanged.') }
+  const fitnessId = makeId(); const learningId = makeId()
+  const mobilityId = makeId(); const readingId = makeId()
+  const today = todayKey()
+  const areas: Area[] = [{ id: fitnessId, name: 'Fitness', color: 'sage', position: 0 }, { id: learningId, name: 'Learning', color: 'blue', position: 1 }]
+  const habits: Habit[] = [
+    { id: mobilityId, areaId: fitnessId, name: 'Mobility', tracking: 'check', unit: '', target: null, schedule: { type: 'daily' }, startsOn: shiftDate(today, -27), note: '', position: 0 },
+    { id: readingId, areaId: learningId, name: 'Read', tracking: 'number', unit: 'pages', target: { kind: 'minimum', min: 10 }, schedule: { type: 'weekly', count: 4 }, startsOn: shiftDate(today, -27), note: '', position: 0 },
+  ]
+  for (const area of areas) tx.objectStore('areas').put(area)
+  for (const habit of habits) tx.objectStore('habits').put(habit)
+  for (let daysAgo = 1; daysAgo <= 21; daysAgo += 2) {
+    const date = shiftDate(today, -daysAgo)
+    const now = Date.now()
+    tx.objectStore('logs').put({ id: makeId(), habitId: mobilityId, areaId: fitnessId, date, value: true, note: '', createdAt: now, updatedAt: now } satisfies HabitLog)
+    if (daysAgo % 3 !== 0) tx.objectStore('logs').put({ id: makeId(), habitId: readingId, areaId: learningId, date, value: 8 + daysAgo % 15, note: '', createdAt: now, updatedAt: now } satisfies HabitLog)
+  }
+  const now = Date.now()
+  tx.objectStore('tasks').put({ id: makeId(), areaId: fitnessId, habitId: mobilityId, date: today, title: 'Morning mobility', completedAt: now, value: true, createdAt: now, updatedAt: now } satisfies TrackingTask)
+  tx.objectStore('tasks').put({ id: makeId(), areaId: learningId, date: today, title: 'Pick a book for this week', createdAt: now, updatedAt: now } satisfies TrackingTask)
+  const previous = await requestResult(tx.objectStore('settings').get('app')) as AppSettings | undefined
+  tx.objectStore('settings').put({ ...previous, id: 'app', theme: previous?.theme ?? 'system', accent: previous?.accent ?? 'blue', setupComplete: true, motion: previous?.motion ?? 'calm', hapticsEnabled: previous?.hapticsEnabled ?? true, dayBoundaryHour: previous?.dayBoundaryHour ?? 4, notificationsEnabled: false, reminders: [], todayView: previous?.todayView ?? 'list', demoMode: true, vaultId: previous?.vaultId ?? makeId() } satisfies AppSettings)
+  await transactionDone(tx)
+  notifyLocalDataChange()
+}
+
+export async function exitDemoMode(): Promise<void> {
+  const db = await openDatabase()
+  const names = ['areas', 'habits', 'logs', 'tasks', 'habitSkips', 'areaNotes', 'syncTombstones', 'syncState', 'settings'] as const
+  const tx = db.transaction([...names], 'readwrite')
+  const settings = await requestResult(tx.objectStore('settings').get('app')) as AppSettings | undefined
+  if (!settings?.demoMode) { tx.abort(); throw new Error('This vault is not in demo mode.') }
+  for (const name of names.slice(0, -1)) tx.objectStore(name).clear()
+  tx.objectStore('settings').put({ ...settings, setupComplete: false, demoMode: false, notificationsEnabled: false, reminders: [], vaultId: makeId() })
+  await transactionDone(tx)
+  notifyLocalDataChange()
 }
 
 export function newId(): string { return makeId() }

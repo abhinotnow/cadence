@@ -158,12 +158,22 @@ h3 { font-size: 13px; font-weight: 590; }
 .page-subtitle, .date-line { margin-top: 7px; color: var(--muted); font-size: 13px; }
 .heading-line { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; }
 .today-heading { margin-bottom: 31px; }
+.demo-banner { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: -20px 0 24px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--soft-surface); }
+.demo-banner > div { display: grid; gap: 3px; }
+.demo-banner strong { font-size: 12px; font-weight: 620; }
+.demo-banner span { color: var(--muted); font-size: 10px; line-height: 1.4; }
 .date-actions { display: flex; align-items: center; gap: 3px; }
 .date-picker-label { position: relative; display: inline-flex; width: 34px; height: 34px; align-items: center; justify-content: center; border-radius: 7px; color: var(--muted); cursor: pointer; }
 .date-picker-label:hover { background: var(--soft-surface); color: var(--color-base-content); }
 .date-picker-label input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .date-picker-label input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
 .day-summary { display: flex; align-items: center; gap: 10px; margin-top: 23px; color: var(--muted); font-size: 11px; }
+.day-view-switch { display: flex; width: max-content; gap: 2px; margin-top: 15px; padding: 3px; border: 1px solid var(--line); border-radius: 8px; }
+.deck-controls { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; }
+.deck-controls > span { color: var(--muted); font-size: 11px; }
+.area-list-cards { flex-direction: row; gap: 12px; overflow-x: auto; padding: 2px 1px 14px; scroll-snap-type: x mandatory; scrollbar-width: thin; }
+.area-list-cards .area-section { flex: 0 0 78%; padding: 16px; border: 1px solid var(--line); border-radius: 9px; background: var(--color-base-100); scroll-snap-align: start; }
+.area-list-deck .area-section { border: 1px solid var(--line); border-radius: 9px; padding: 17px; background: var(--color-base-100); }
 .summary-divider { width: 21px; height: 1px; background: var(--line-strong); }
 .area-list { display: flex; flex-direction: column; }
 .area-section { padding: 19px 0 18px; border-top: 1px solid var(--line); }
@@ -399,6 +409,10 @@ h3 { font-size: 13px; font-weight: 590; }
   .mobile-brand .brand-glyph { transform: scale(.9); transform-origin: left center; }
   .local-label { display: none; }
   .page-content { width: auto; min-height: calc(100vh - 54px); padding: 31px 19px calc(96px + env(safe-area-inset-bottom)); }
+  .area-list-cards { margin-right: -15px; }
+  .area-list-cards .area-section { flex-basis: 88%; }
+  .demo-banner { align-items: flex-start; margin-top: -9px; padding: 10px; }
+  .demo-banner .btn { flex: 0 0 auto; }
   .today-heading { margin-bottom: 24px; }
   h1 { font-size: 28px; }
   .heading-line { align-items: flex-end; gap: 7px; }

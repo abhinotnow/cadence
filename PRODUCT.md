@@ -17,7 +17,8 @@ Cadence helps people record habits across areas of life and inspect their record
 
 ## Product rules
 
-- Setup starts blank, suggests areas, and lets habit setup be skipped. There is no demo dataset yet.
+- Setup starts blank, suggests areas, and lets habit setup be skipped. A clearly labeled sample workspace is available from first-run setup; leaving it discards those sample records and returns to a blank vault.
+- Today supports List, Cards, and Deck area layouts. Each view operates on the same task records; List is the default and the preferred layout is saved locally.
 - Tasks can exist without a habit and never affect Metrics. Habit-linked tasks contribute to that habit's daily record.
 - Rhythm is a percentage based on scheduled habit days. Streaks, streak-loss warnings, milestones, widgets and an overall life score are out of scope.
 - Data stays on the device unless the user exports a vault file or explicitly migrates an older Supabase account snapshot. There is no automatic background sync.

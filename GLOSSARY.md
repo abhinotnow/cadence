@@ -34,6 +34,9 @@ An optional daily local notification in the native iPhone app. It is separate fr
 **Vault**
 The local records stored in IndexedDB on one device, identified by a stable vault ID. An encrypted `.cadence` file is a manual backup or transfer snapshot, not live sync.
 
+**Sample workspace**
+An opt-in, clearly labeled example dataset available during first-run setup. It can only be created in an empty vault; leaving it discards the sample records and returns to blank setup.
+
 **Direct log**  
 A habit-level way to record a habit without creating a tracking task.
 

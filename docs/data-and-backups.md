@@ -2,7 +2,7 @@
 
 ## First use
 
-Cadence creates a local vault on this device. Choose or add areas, optionally add habits, and continue to Today. You can begin with plain tasks and create habits later. You do not need an account. The first version does not include demo data.
+Cadence creates a local vault on this device. Choose or add areas, optionally add habits, and continue to Today. You can begin with plain tasks and create habits later. You do not need an account. **Explore sample data** opens a clearly labeled example workspace. Choose **Start my vault** to discard the sample records and return to blank setup. Today can be viewed as a vertical List, horizontally scrolling Cards, or a one-area-at-a-time Deck; choose the default in Manage.
 
 ## Where data lives
 

@@ -15,6 +15,8 @@ The habit tracker saves locally in IndexedDB and works offline. Cadence has no r
 
 The app uses IndexedDB database `cadence-habits` and upgrades its schema in place. It does not clear the database on startup.
 
+First-run setup is blank by default and offers a clearly labeled sample workspace. Today supports List, Cards and Deck area layouts; List is the default.
+
 ### Preview the phone layout on a laptop
 
 Run `npm run dev`, open the local URL in Chrome, then open DevTools and enable **Device Toolbar**. Pick an iPhone preset or set the viewport to 390 px wide and reload. This is a developer preview only; it does not add a product mode. Check safe-area spacing, offline behavior and installed-PWA behavior on a real iPhone before release.

@@ -48,6 +48,7 @@ Accent choices are blue (`#a9c6ed`), lavender (`#c6b6dc`), rose (`#e0b5b2`), tea
 
 - Use daisyUI 5 buttons, selects, inputs, textareas, checkboxes, tabs, and theme tokens. Prefer semantic `base-*`, `primary`, and state colors so the light/dark themes and accent choices stay coherent.
 - Today is a sectioned register: date controls, area disclosures, habit rows, and an optional area note. Area headings collapse their own content; the Log and Task actions remain visible.
+- Today offers three saved layouts: List for all areas in a vertical flow, Cards for a horizontally scrolling area carousel, and Deck for moving through one area at a time. All layouts use the same date and records.
 - Keep task names and completion details in the selected day's record. Metrics show daily habit totals and consistency, never separate task series.
 - Metrics follows area → habit → detail. Use separate sections for summaries, selected-habit detail, visualization, and log history. The Trend / Calendar switch changes only the visualization. Every plotted or calendar point can be inspected and linked to its day.
 - Use flat list surfaces, whitespace, and thin separators as the default grouping. A bordered panel is reserved for a distinct action or focused input. Avoid generic nested cards and decorative shadows.

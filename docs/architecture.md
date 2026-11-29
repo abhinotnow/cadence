@@ -28,7 +28,8 @@ A tracking task points to an area and date and may optionally link to a habit. P
 - `HabitLog` points to a habit and area and stores a local calendar date, one check-off or numeric value, an optional note, and timestamps. There is at most one log per habit per date.
 - `TrackingTask` points to an area and one planned date, with an optional habit link. A plain task never contributes to habit Metrics.
 - `AreaDayNote` stores context for one area and date.
-- `AppSettings` stores theme, global accent, motion and haptics preferences, day boundary, local reminder definitions, vault identity, and setup completion.
+- `AppSettings` stores theme, global accent, motion and haptics preferences, default Today layout, day boundary, local reminder definitions, vault identity, and setup completion.
+- `demoMode` identifies the opt-in sample workspace. Starting it requires an empty vault; leaving it clears only the labeled demo dataset and creates a fresh vault identity.
 
 Absence of a log is interpreted from the schedule. Daily and selected-day habits without a log show “Not logged.” A weekly schedule is a flexible quota. An unscheduled habit has no consistency denominator. Target attainment is derived separately from logging consistency.
 
