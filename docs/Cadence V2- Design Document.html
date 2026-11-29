@@ -1,0 +1,665 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Cadence Design Document</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600&family=Silkscreen&display=swap">
+<style>
+/* Layout: one long reference page. Spec cards beside live phone prototypes. Pixel-notched borders, beat grid of 80ms. */
+:root{--bg:#EFE8D8;--card:#F7F2E6;--ink:#1C1B19;--mute:#6B665B;--line:#BDB4A0;--acc:#FF5B2E;--on:#1C1B19;--hb:#1C1B19;--hf:#EFE8D8;--ok:#2F7D4F;
+--px:-2px 0 var(--ink),2px 0 var(--ink),0 -2px var(--ink),0 2px var(--ink);
+--l1:color-mix(in srgb,var(--acc) 30%,var(--card));--l2:color-mix(in srgb,var(--acc) 62%,var(--card))}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1C1B19;--card:#26241F;--ink:#EFE8D8;--mute:#A8A08F;--line:#4A463D;--hb:#0F0E0C;--hf:#EFE8D8;--ok:#5FC088;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1C1B19;--card:#26241F;--ink:#EFE8D8;--mute:#A8A08F;--line:#4A463D;--hb:#0F0E0C;--hf:#EFE8D8;--ok:#5FC088;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:17px/1.5 'Pixelify Sans',ui-monospace,monospace;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:980px;margin:0 auto;padding-block:20px 80px}
+.k{font-family:'Silkscreen',ui-monospace,monospace;font-size:12px;letter-spacing:1px;color:var(--mute);text-transform:uppercase}
+h1{font-size:clamp(40px,9vw,72px);line-height:.95;margin:10px 0 14px;font-weight:600;letter-spacing:-1px;text-wrap:balance}
+h2{font-size:30px;margin:4px 0 8px;font-weight:600;text-wrap:balance}h3{font-size:19px;margin:0 0 4px;font-weight:600}h4{font-size:16px;margin:14px 0 4px;font-weight:600}
+p{margin:0 0 10px}.lede{font-size:19px;max-width:660px;color:var(--mute)}
+section{margin-top:64px;scroll-margin-top:70px}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--bg);border-bottom:2px dotted var(--line);padding:8px 0;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:30;background:var(--bg)}
+.grp{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.seg{display:inline-flex;box-shadow:var(--px);margin:2px;background:var(--card)}
+.seg button{border:0;background:none;min-height:36px;padding:0 10px;font-family:'Silkscreen',monospace;font-size:12px;letter-spacing:1px}
+.seg button[aria-pressed=true]{background:var(--acc);color:var(--on)}
+.btn{border:0;background:var(--card);box-shadow:var(--px);margin:2px;min-height:40px;padding:0 14px;font-family:'Silkscreen',monospace;font-size:12px;letter-spacing:1px}.btn:active{transform:translateY(2px)}
+.sw1{width:28px;height:28px;border:0;margin:2px;box-shadow:var(--px)}.sw1[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:2px}
+.toc{display:flex;flex-wrap:wrap;gap:6px;margin:18px 0 0}.toc a{color:var(--ink);text-decoration:none;box-shadow:var(--px);margin:2px;padding:2px 10px;background:var(--card);font-family:'Silkscreen',monospace;font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:18px;margin-top:16px}
+.card{background:var(--card);box-shadow:var(--px);margin:2px;padding:16px;min-width:0}.card p,.card li{color:var(--mute);font-size:16px}.card b{color:var(--ink)}
+ul{margin:6px 0 0;padding-left:20px}li{margin:4px 0}
+.wrap{overflow-x:auto;margin-top:14px}table{border-collapse:collapse;width:100%;min-width:600px;font-size:15px}
+th{font-family:'Silkscreen',monospace;font-size:12px;letter-spacing:1px;text-align:left;color:var(--mute);font-weight:400}
+th,td{padding:9px 10px;border-bottom:2px dotted var(--line);vertical-align:top}td:first-child{white-space:nowrap;font-weight:600}
+pre{background:var(--hb);color:var(--hf);padding:14px;overflow-x:auto;font:13px/1.5 ui-monospace,Menlo,monospace;margin:14px 0 0}
+code{font:14px ui-monospace,Menlo,monospace;background:var(--card);padding:1px 5px}
+.logo{width:92px;height:60px;color:var(--ink)}
+.wl{display:flex;align-items:center;height:60px;gap:4px}.wl i{display:block;width:10px;height:var(--h);background:var(--ink)}.wl i:nth-child(3),.wl i:nth-child(4){background:var(--acc)}
+.wl.idle i{animation:idle .64s steps(2) infinite}.wl.idle i:nth-child(even){animation-delay:.32s}@keyframes idle{50%{height:calc(var(--h) - 8px)}}
+.chip{display:inline-block;background:var(--acc);color:var(--on);box-shadow:inset 0 0 0 2px var(--on);padding:2px 10px;font-family:'Silkscreen',monospace;font-size:12px;margin:2px 6px 2px 0}
+.chip.q{background:var(--bg);color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
+.tag{font-family:'Silkscreen',monospace;font-size:11px;letter-spacing:1px;padding:0 5px;box-shadow:inset 0 0 0 2px var(--acc);color:var(--ink);white-space:nowrap}
+.dm{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:26px;margin-top:20px;align-items:start}
+@media (max-width:760px){.dm{grid-template-columns:minmax(0,1fr)}}
+.stack{display:grid;gap:18px;min-width:0}
+/* rows & checkbox */
+.row{display:flex;align-items:center;gap:10px;min-height:46px;padding:0 10px;border-bottom:2px dotted var(--line);background:var(--card)}
+.row.now{box-shadow:inset 6px 0 var(--acc);background:var(--bg);min-height:62px}
+.row .t{flex:1;font-size:18px;min-width:0}.row .t small{display:block;font-family:'Silkscreen',monospace;font-size:11px;color:var(--mute)}
+.row.dn .t{color:var(--mute);text-decoration:line-through}
+.cb{width:26px;height:26px;margin:2px;border:0;background:var(--bg);box-shadow:var(--px);display:grid;place-items:center;color:var(--on);padding:0;flex:none}
+.cb[aria-pressed=true]{background:var(--acc)}.cb[aria-disabled=true]{opacity:.45;cursor:not-allowed}
+.cb svg{width:16px;height:16px;visibility:hidden}.cb[aria-pressed=true] svg{visibility:visible}
+.cb.st{animation:stamp .16s steps(2)}html[data-motion=lively] .cb.st{animation-duration:.32s;animation-timing-function:steps(4)}
+@keyframes stamp{0%{transform:none}30%{transform:translateY(2px) scale(.9)}60%{transform:scale(1.25)}100%{transform:none}}
+.pip{display:inline-block;width:10px;height:10px;margin:0 4px 0 0;background:var(--bg);box-shadow:var(--px)}.pip.on{background:var(--acc)}
+.ah{background:var(--hb);color:var(--hf);display:flex;align-items:center;gap:10px;min-height:42px;padding:0 12px;font-weight:600;position:relative}
+.ah small{margin-left:auto;font-family:'Silkscreen',monospace;font-size:12px}
+.mw{display:none;align-items:flex-end;gap:2px;height:18px}html[data-motion=lively] .mw.on{display:flex}.mw i{width:4px;height:var(--h);background:var(--hf);animation:grand .64s steps(3) both}.mw i:nth-child(2),.mw i:nth-child(3){background:var(--acc)}
+@keyframes grand{0%{transform:scaleY(0)}30%{transform:none}45%{transform:scaleY(.45)}60%{transform:none}75%{transform:scaleY(.7)}100%{transform:none}}
+/* phone */
+.phone{position:relative;width:100%;max-width:340px;height:640px;background:var(--bg);box-shadow:var(--px);margin:2px;display:flex;flex-direction:column;overflow:hidden}
+.pt{padding:14px 14px 8px;flex:none}.pt .h{font-size:40px;line-height:1;font-weight:600;margin:2px 0 8px}
+.pb{flex:1;overflow:auto;padding:4px 14px 14px;min-height:0;position:relative}
+.tbar{flex:none;height:48px;background:var(--card);border-top:2px solid var(--ink);display:flex;justify-content:space-around;align-items:center;font-family:'Silkscreen',monospace;font-size:12px;letter-spacing:1px}
+.tbar b{font-weight:400;color:var(--mute);padding-bottom:2px;border-bottom:3px solid transparent}.tbar b.a{color:var(--ink);border-color:var(--acc)}
+.wk{display:flex;gap:4px;margin-bottom:8px}.wk button{flex:1;border:0;background:var(--card);box-shadow:var(--px);margin:2px;padding:3px 0;min-height:44px;font-family:'Silkscreen',monospace;font-size:12px;line-height:1.3;color:var(--ink)}
+.wk button[aria-pressed=true]{background:var(--ink);color:var(--bg)}.wk button.td{box-shadow:var(--px),inset 0 -4px var(--acc)}
+.wk em{display:block;font-style:normal;font-size:14px;font-family:'Pixelify Sans'}
+.prg{display:flex;align-items:center;gap:8px;margin:2px 0 8px;min-height:18px;flex-wrap:wrap}
+.ar{background:var(--card);box-shadow:var(--px);margin:2px 4px 14px 2px}
+.qa{display:flex;gap:6px;margin-top:6px}.qa input,.qa select{font:inherit;font-size:15px;min-width:0;flex:1;height:40px;background:var(--card);color:var(--ink);border:0;box-shadow:var(--px);padding:0 8px;margin:2px}.qa select{flex:none;width:92px}
+.hap{display:flex;gap:8px;align-items:center;margin-top:8px;min-height:30px}.hap b{font-family:'Silkscreen',monospace;font-size:12px;padding:2px 8px;box-shadow:var(--px);background:var(--card);font-weight:400}.hap b.f{background:var(--acc);color:var(--on)}
+.empty{display:grid;place-items:center;align-content:center;gap:10px;text-align:center;min-height:240px;color:var(--mute)}
+/* carousel */
+.car2{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:10px 12% 14px;margin:0 -14px;scrollbar-width:none;align-items:flex-start}.car2::-webkit-scrollbar{display:none}
+.cc2{flex:0 0 76%;min-width:0;scroll-snap-align:center;background:var(--card);box-shadow:var(--px);margin:2px;position:relative;overflow:hidden;cursor:pointer}
+.cc2.on{box-shadow:var(--px),0 6px 0 -2px var(--acc)}
+.cc2.lift{transform:translateY(-6px)!important;transition:transform .08s steps(1)}
+.cc2.away,.dc.away{transform:translateY(-130%)!important;opacity:0!important;transition:transform .32s steps(4),opacity .32s steps(4)}
+.cc2.fold{flex-basis:0!important;margin-right:-12px;opacity:0;transition:flex-basis .24s steps(3),margin .24s steps(3)}
+.dots2{display:flex;justify-content:center;min-height:30px}.dots2 button{border:0;background:none;padding:10px 3px}.dots2 .pip{margin:0}
+.tray{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:34px;margin-top:6px}
+.tray button{border:0;background:var(--acc);color:var(--on);box-shadow:inset 0 0 0 2px var(--on);padding:2px 10px;font-family:'Silkscreen',monospace;font-size:12px;min-height:30px}
+.sp{position:absolute;width:6px;height:6px;background:var(--acc);top:20px;z-index:3;animation:spark .64s steps(4) both}@keyframes spark{to{transform:translate(var(--dx),var(--dy));opacity:0}}
+/* deck */
+.deck{position:relative;height:370px;margin:8px 6px 0}
+.dc{position:absolute;inset:0 0 auto 0;height:350px;background:var(--card);box-shadow:var(--px);display:flex;flex-direction:column;touch-action:pan-y;user-select:none;overflow:hidden}
+.dc .rows{flex:1;overflow:auto}.dc .row{min-height:54px;background:transparent}.dc .row .t{font-size:20px}
+.dc .ft{padding:8px 12px;display:flex;justify-content:space-between;border-top:2px dotted var(--line)}
+.dnav{display:flex;justify-content:center;gap:8px;align-items:center;margin-top:6px}
+/* finale */
+.fin{position:absolute;inset:0;background:color-mix(in srgb,var(--bg) 94%,transparent);display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;z-index:9;cursor:pointer}.fin.on{display:flex}
+.big{display:flex;align-items:flex-end;gap:5px;height:130px}.big i{width:15px;height:var(--h);background:var(--ink);animation:grand 1.2s steps(3) calc(var(--n)*.05s) both}.big i:nth-child(n+5):nth-child(-n+8){background:var(--acc)}
+/* metrics */
+.mx .cardm{background:var(--card);box-shadow:var(--px);margin:2px 4px 14px 2px;padding:12px}
+.num{font-size:56px;line-height:1;font-weight:600}.num small{font-size:20px}
+.meter{display:flex;gap:3px;align-items:flex-end;height:40px;margin-top:8px}.meter i{flex:1;background:var(--bg);box-shadow:inset 0 0 0 2px var(--line);height:100%}.meter i.on{background:var(--acc);box-shadow:inset 0 0 0 2px var(--ink)}
+.hmw{display:flex;gap:6px;overflow-x:auto;padding:2px}.hml{display:grid;grid-template-rows:repeat(7,var(--cs));gap:3px;font-family:'Silkscreen',monospace;font-size:11px;color:var(--mute);line-height:var(--cs)}
+.hm{display:grid;grid-template-rows:repeat(7,var(--cs));grid-auto-flow:column;grid-auto-columns:var(--cs);gap:3px}
+.hm button{border:0;padding:0;background:var(--bg);box-shadow:inset 0 0 0 2px var(--line)}.hm button.e{background:none;box-shadow:inset 0 0 0 1px var(--line);opacity:.5}
+.hm .a1{background:var(--l1)}.hm .a2{background:var(--l2)}.hm .a3{background:var(--acc);box-shadow:inset 0 0 0 2px var(--ink)}.hm button[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:1px}
+.hb{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:15px}.hb span:first-child{width:78px;flex:none}.hb .tr{flex:1;height:14px;background:var(--bg);box-shadow:inset 0 0 0 2px var(--line)}.hb .tr i{display:block;height:100%;background:var(--acc);box-shadow:inset 0 0 0 2px var(--ink)}.hb b{width:44px;text-align:right;font-weight:600}
+.cols{display:flex;gap:6px;align-items:flex-end;height:80px;margin-top:6px}.cols div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-family:'Silkscreen',monospace;font-size:11px;color:var(--mute)}.cols i{display:block;width:100%;background:var(--l2);box-shadow:inset 0 0 0 2px var(--ink);margin-bottom:3px}.cols .mx i{background:var(--acc)}.cols .mn i{background:var(--bg)}
+.spark{display:flex;gap:2px;align-items:flex-end;height:22px;width:60px;flex:none}.spark i{flex:1;background:var(--acc);box-shadow:inset 0 0 0 1px var(--ink);min-height:2px}
+.hr{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:2px dotted var(--line)}.hr .n{flex:1;min-width:0}.hr small{display:block;font-family:'Silkscreen',monospace;font-size:11px;color:var(--mute)}
+.ins{padding:10px;background:var(--bg);box-shadow:inset 6px 0 var(--acc);font-size:15px;margin-bottom:12px}
+/* settings */
+.sg{background:var(--card);box-shadow:var(--px);margin:2px 4px 14px 2px}.sg>h5{margin:0;padding:8px 12px;background:var(--hb);color:var(--hf);font:12px 'Silkscreen',monospace;letter-spacing:1px;font-weight:400}
+.si{display:flex;align-items:center;gap:10px;padding:8px 12px;min-height:48px;border-bottom:2px dotted var(--line);flex-wrap:wrap}.si>span{flex:1;min-width:110px;font-size:16px}.si small{display:block;font-size:13px;color:var(--mute);line-height:1.2}
+.tg{width:48px;height:28px;border:0;background:var(--bg);box-shadow:var(--px);margin:2px;position:relative;padding:0;flex:none}.tg::after{content:"";position:absolute;top:4px;left:4px;width:16px;height:16px;background:var(--ink)}
+.tg[aria-pressed=true]{background:var(--acc)}.tg[aria-pressed=true]::after{left:24px}
+/* splash demos */
+.ph-row{display:flex;gap:26px;flex-wrap:wrap;margin-top:18px}.ph-w{width:150px}.ph-w .k{margin-top:12px;display:block;line-height:1.4}
+.ph{width:150px;height:300px;background:var(--bg);box-shadow:var(--px);margin:2px;position:relative;overflow:hidden;border:0;padding:0;display:block}
+.ph .nm{position:absolute;left:0;right:0;text-align:center;font-family:'Silkscreen',monospace;font-size:15px;letter-spacing:2px;color:var(--ink);top:196px}
+.ph .wl{position:absolute;left:50%;top:106px;transform:translateX(-50%)}
+.ph .tg2{position:absolute;left:0;right:0;top:228px;text-align:center;font-family:'Silkscreen',monospace;font-size:10px;letter-spacing:1px;color:var(--mute)}
+.go.sa .wl i{animation:win .4s steps(4) calc(var(--n)*.06s) both,bn 1s steps(8) calc(.5s + var(--n)*.06s) both}.go.sa .nm{animation:type .4s steps(7) 1.5s both}.go.sa .tg2{animation:fade .3s steps(2) 1.95s both}
+.go.sb .wl i{animation:bn .32s steps(4) calc(var(--n)*.02s) both}.go.sb .nm{animation:type .24s steps(7) .2s both}
+.sc .t{position:absolute;left:14px;top:26px;font-size:30px;font-weight:600}.sc .pp{position:absolute;left:14px;top:76px;font-size:0}.go.sc .t{animation:hand .5s steps(5) .35s both}.go.sc .pp{animation:fade .3s steps(2) .85s both}
+@keyframes win{from{transform:translateX(-110px);opacity:0}}@keyframes bn{0%{height:6px}25%{height:var(--h)}40%{height:10px}60%{height:calc(var(--h)*.8)}80%{height:calc(var(--h)*.4)}100%{height:var(--h)}}
+@keyframes type{from{clip-path:inset(0 100% 0 0)}}@keyframes fade{from{opacity:0}}@keyframes hand{from{top:130px;left:34px;font-size:60px}}
+/* motion tiers */
+html[data-motion=off] *,html[data-motion=off] *::before,html[data-motion=off] *::after{animation:none!important;transition:none!important}
+html[data-motion=calm] .wl.idle i{animation:none}
+@media (prefers-reduced-motion:reduce){.wl.idle i{animation:none}}
+.sw{display:flex;gap:6px;margin-top:8px}.sw b{flex:1;height:30px;box-shadow:inset 0 0 0 2px var(--ink)}
+.flow{display:flex;gap:8px;align-items:stretch;flex-wrap:wrap;margin-top:14px}.flow>div{flex:1;min-width:130px;background:var(--card);box-shadow:var(--px);margin:2px;padding:10px}.flow .ar2{flex:none;min-width:0;background:none;box-shadow:none;align-self:center;font-size:22px;padding:0}
+</style>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="wave" viewBox="0 0 23 15" shape-rendering="crispEdges"><g fill="currentColor"><rect x="0" y="6" width="3" height="3"/><rect x="4" y="3" width="3" height="9"/><rect x="16" y="4" width="3" height="7"/><rect x="20" y="6" width="3" height="3"/></g><g style="fill:var(--acc,#FF5B2E)"><rect x="8" y="0" width="3" height="15"/><rect x="12" y="2" width="3" height="11"/></g></symbol><symbol id="ck" viewBox="0 0 8 8" shape-rendering="crispEdges"><path fill="currentColor" d="M1 4h1v1H1z M2 5h1v1H2z M3 4h1v1H3z M4 3h1v1H4z M5 2h1v1H5z M6 1h1v1H6z"/></symbol></svg>
+<main>
+<div class="bar" role="toolbar" aria-label="Live settings for every demo on this page">
+<span class="k">Live settings</span>
+<div class="grp"><span class="k">Motion</span><div class="seg"><button data-set="motion=off">OFF</button><button data-set="motion=calm">CALM</button><button data-set="motion=lively">LIVELY</button></div></div>
+<div class="grp" id="accs"><span class="k">Accent</span></div>
+<div class="grp"><span class="k">Theme</span><div class="seg"><button data-set="theme=system">AUTO</button><button data-set="theme=light">LIGHT</button><button data-set="theme=dark">DARK</button></div></div>
+</div>
+
+<header style="margin-top:28px">
+<span class="k">Cadence · Product and design document · v2 · 29 Nov 2026</span>
+<h1>Cadence design document</h1>
+<p class="lede">Find your rhythm. Everything an engineer needs to build Cadence on iOS and web: what the app is, how the data works, every screen, how it moves, how it looks and what to build first. Demos are live and use the settings above.</p>
+<svg class="logo" viewBox="0 0 23 15" aria-hidden="true"><use href="#wave"/></svg>
+<nav class="toc" aria-label="Sections"><a href="#s1">1 Verdict</a><a href="#s2">2 Principles</a><a href="#s3">3 Product model</a><a href="#s4">4 Structure</a><a href="#s5">5 Today</a><a href="#s6">6 Task sheet</a><a href="#s7">7 Metrics</a><a href="#s8">8 Settings</a><a href="#s9">9 Motion</a><a href="#s10">10 Visual system</a><a href="#s11">11 Launch</a><a href="#s12">12 States</a><a href="#s13">13 Platform</a><a href="#s14">14 Build spec</a></nav>
+</header>
+
+<section id="s1">
+<span class="k">1 · Review of v1</span><h2>Is it all good? Mostly. Six things changed.</h2>
+<p class="lede">The identity holds up: pixel bars, one accent, stepped motion, calm tone. The weak spots were in product structure and in how much animation the app asked people to sit through.</p>
+<div class="wrap"><table>
+<tr><th>V1 ISSUE</th><th>WHAT CHANGED IN V2</th></tr>
+<tr><td>Celebrations were large and on by default</td><td>Three motion levels (Off, Calm, Lively). Default is Calm: small, fast, never blocking. The full-screen finale only exists in Lively.</td></tr>
+<tr><td>Tab bar said Today, Metrics, Manage</td><td>Tabs are now Today, Metrics, Settings. Areas and habits are managed inside Settings.</td></tr>
+<tr><td>Carousel was a plain scroller</td><td>Cards scale with distance from center, the active card is marked, and a finished area is lifted up and away, then waits in a Done tray where it can be undone.</td></tr>
+<tr><td>Task deck swiped single tasks</td><td>Replaced with an Area deck. Each card is a whole area. Swipe to move between areas, tick tasks on the card.</td></tr>
+<tr><td>Metrics was a binary heatmap</td><td>Full metrics system (section 7): Rhythm score, streaks with a rest-day rule, four-level heatmap, area balance, weekday pattern, per-habit trends and one plain-language insight.</td></tr>
+<tr><td>Data model was implicit</td><td>Areas, habits, tasks and logs are defined with rules (section 3). Only tasks linked to a habit reach Metrics.</td></tr>
+</table></div>
+<div class="grid"><div class="card"><h3>Kept as is</h3><ul><li>Wave logo, wordmark, app icon pair.</li><li>Pixel-notched borders, 80 ms beat grid, stepped motion for Cadence's own elements.</li><li>Cream and charcoal pair, orange accent as a fill with ink on top.</li><li>Native sheets, springs and navigation stay with iOS.</li></ul></div>
+<div class="card"><h3>Still to watch</h3><ul><li>Silkscreen is a label face only, 12px minimum. Data a person reads uses Pixelify Sans.</li><li>Accent colors are fills. Accent as text only where contrast is 4.5:1 or more.</li><li>Each new animation must pass the rules in section 9 before it ships.</li></ul></div></div>
+</section>
+
+<section id="s2">
+<span class="k">2 · Philosophy</span><h2>Fall into your rhythm</h2>
+<p class="lede">Cadence helps people see whether they are staying consistent with what they set out to do. It is a daily list with a memory.</p>
+<div class="grid">
+<div class="card"><h3>1 · The list comes first</h3><p>Opening the app lands on today's tasks. Anything that slows down ticking a task is a bug, however nice it looks.</p></div>
+<div class="card"><h3>2 · Consistency over totals</h3><p>Metrics reward showing up. A steady 5 days a week outranks one heroic week.</p></div>
+<div class="card"><h3>3 · Calm, never guilt</h3><p>A missed day is a flat line. No red, no alarms, no streak-loss warnings. One rest day per week is built into streaks.</p></div>
+<div class="card"><h3>4 · Motion is seasoning</h3><p>Animation confirms an action or marks a rare moment. It is optional, short, skippable and never between the person and their next tap.</p></div>
+<div class="card"><h3>5 · One beat = 80 ms</h3><p>Every duration is a multiple of 80: 80, 160, 320, 640. Cadence's own elements step. Anything iOS owns keeps its spring.</p></div>
+<div class="card"><h3>6 · Local first</h3><p>Works offline, no account needed, syncs through iCloud. Data never leaves the person's devices unless they export it.</p></div>
+</div>
+</section>
+
+<section id="s3">
+<span class="k">3 · Product model</span><h2>Areas, habits, tasks, logs</h2>
+<p class="lede">Habits are long-lived and tracked. Tasks are per day, like a to-do list. A task can optionally count toward a habit. That link is the only way anything reaches Metrics.</p>
+<div class="flow">
+<div><span class="k">Area</span><h3>Fitness</h3><p style="font-size:15px;margin:0">A group. Has a name and a position.</p></div><div class="ar2">→</div>
+<div><span class="k">Habit</span><h3>Gym, 3x a week</h3><p style="font-size:15px;margin:0">Belongs to one area. Has a schedule. Tracked over time.</p></div><div class="ar2">←</div>
+<div><span class="k">Task</span><h3>Legs · 18:00</h3><p style="font-size:15px;margin:0">Belongs to an area and a day. May count toward one habit.</p></div>
+</div>
+<div class="wrap"><table>
+<tr><th>ENTITY</th><th>FIELDS</th><th>RULES</th></tr>
+<tr><td>Area</td><td>id, name, position, archivedAt</td><td>Needed before any habit or task exists. Deleting an area is blocked while it has active habits. Archive hides it from Today and keeps history.</td></tr>
+<tr><td>Habit</td><td>id, areaId, name, schedule, startDate, archivedAt</td><td>Schedule is daily, chosen weekdays, or N times per week. Renaming keeps history. Archiving stops future scheduling and keeps past logs in Metrics.</td></tr>
+<tr><td>Task</td><td>id, areaId, date, title, time?, habitId?, doneAt?, note?, repeatRule?</td><td>habitId must belong to the task's area. Repeats create one task per day ahead of time (14 days). Editing one repeat asks: this one or all following.</td></tr>
+<tr><td>Log</td><td>habitId, date, state, source</td><td>Derived, one per habit per scheduled day. State: done, missed, rest, off. Source: task, health, manual. Rebuilt whenever a linked task changes.</td></tr>
+</table></div>
+<div class="grid">
+<div class="card"><h3>Tracked tasks</h3><p>Count toward a habit. They show a small <span class="tag">HABIT</span> tag. Completing one writes a Log. They appear in Metrics.</p></div>
+<div class="card"><h3>Plain tasks</h3><p>No habit. They live only in that day's view, so a person can look back and see "I set 6 things and did 4". They never appear in Metrics.</p></div>
+<div class="card"><h3>Day boundary</h3><p>A day ends at a configurable hour, default 04:00, so a late workout or sleep log lands on the right day. Setting lives in Settings.</p></div>
+<div class="card"><h3>Habit with no task today</h3><p>If a habit is scheduled but has no linked task that day, Today shows a ghost row "Gym · not planned" with a plus. Tapping it creates the task already linked. Unplanned scheduled days count as missed after the day closes.</p></div>
+</div>
+</section>
+
+<section id="s4">
+<span class="k">4 · Structure</span><h2>Three tabs, two sheets</h2>
+<div class="wrap"><table>
+<tr><th>SCREEN</th><th>JOB</th><th>CONTAINS</th></tr>
+<tr><td>Today</td><td>See and set tasks for any day. Move through the calendar.</td><td>Date header, week strip, month sheet, three views (List, Cards, Deck), quick add, task sheet.</td></tr>
+<tr><td>Metrics</td><td>Show whether the person is staying consistent over time.</td><td>Range and area filters, Rhythm, streaks, heatmap, area balance, weekday pattern, habit list, insight.</td></tr>
+<tr><td>Settings</td><td>Configure the app and the system underneath.</td><td>Appearance, Motion and feedback, Areas and habits, Today, Streaks, Reminders, Data.</td></tr>
+<tr><td>Task sheet</td><td>Create or edit a task.</td><td>Native sheet, medium and large detents. Opened from the plus button, a row tap, or a ghost habit row.</td></tr>
+<tr><td>Habit editor</td><td>Create or edit a habit.</td><td>Pushed screen inside Settings, Areas and habits.</td></tr>
+</table></div>
+<p style="margin-top:12px">Navigation rules: no swiping between tabs (it would fight row and card swipes). Tapping the active tab scrolls to top. Edge swipe back is never overridden. Keyboard on web: 1, 2, 3 for tabs, [ and ] for previous and next day, n for a new task, space toggles the focused task.</p>
+</section>
+<section id="s5">
+<span class="k">5 · Today</span><h2>Plan the day, tick it off, look back</h2>
+<p class="lede">One screen, one state, three ways to look at it. Try it: switch views, tick tasks, change the day, add a task. The motion level above changes how finishing an area feels.</p>
+<div class="dm">
+<div>
+<div class="phone" id="tp">
+<div class="pt"><span class="k" id="tdate">SUN · 29 NOV 2026</span><div class="h">Today</div><div class="wk" id="wk"></div>
+<div class="seg" style="display:flex"><button data-v="list" style="flex:1">LIST</button><button data-v="cards" style="flex:1">CARDS</button><button data-v="deck" style="flex:1">DECK</button></div></div>
+<div class="pb" id="pbody"></div>
+<div class="tbar"><b class="a">TODAY</b><b>METRICS</b><b>SETTINGS</b></div>
+<div class="fin" id="fin" role="button" aria-label="Close celebration"><div class="big" id="big"></div><div class="k" style="color:var(--ink)">ALL IN RHYTHM</div><small class="k">TAP TO CLOSE</small></div>
+</div>
+<div class="hap"><span class="k">Haptic</span><b id="hap">NONE</b><button class="btn" id="rst">RESET DAY</button></div>
+</div>
+<div class="stack">
+<div class="card"><h3>Header and calendar</h3><ul>
+<li>Date, large title ("Today" or the weekday), week strip centered on today with three days either side. A dot under each day shows its completion level.</li>
+<li>Swipe the date header or use chevrons to change day. Tap the date to open a month sheet with the heatmap-style dots for every day.</li>
+<li><b>Past days</b> are editable (backfill) and marked with a small BACKFILLING tag. Backfilling never plays celebrations.</li>
+<li><b>Future days</b> accept planned tasks. Their checkboxes are disabled and labelled PLANNED.</li></ul></div>
+<div class="card"><h3>List view (default)</h3><ul>
+<li>Areas as header bars with a count, tasks as rows. Tracked tasks show the <span class="tag">HABIT</span> tag.</li>
+<li>The next timed task that is not done gets the <b>Now row</b>: orange edge and extra height. Only on today.</li>
+<li>Row tap opens the task sheet. Checkbox tap completes. Swipe right completes, swipe left shows Edit and Delete. Hold and drag reorders, within or across areas.</li>
+<li>Quick add at the bottom: type "stretch 07:30" and pick an area. A time in the text becomes the task time.</li></ul></div>
+<div class="card"><h3>Cards view: areas carousel</h3><ul>
+<li>One card per unfinished area. Cards are 76% wide so the next one peeks, they snap to center, and cards farther from center are smaller and dimmer in steps. The active card has an accent underline.</li>
+<li>Rows tap to complete. Horizontal swipe belongs to paging, so rows do not swipe here. A long card scrolls inside itself.</li>
+<li><b>Finish an area</b> and its card lifts, rises out of view and folds away. The other cards slide together. It appears as a chip in the Done tray.</li>
+<li><b>Undo</b> by tapping the chip. The area returns with its last task unticked. Unticking from List view brings it back too, because the view is computed from the tasks.</li></ul></div>
+<div class="card"><h3>Deck view: area deck</h3><ul>
+<li>A stack of area cards with two cards visible behind the top one. Each card shows the whole area with its tasks.</li>
+<li>Swipe left sends the top area to the back of the stack. Swipe right brings the last one forward. Past 40% of the card width it commits, otherwise it snaps back. Nothing is dismissed by swiping, so nothing can be lost.</li>
+<li>Finishing the top area pulls it up and away like in the carousel and the next area comes forward.</li>
+<li>Alternatives to swiping: previous and next buttons, VoiceOver actions "Next area" and "Previous area", left and right arrow keys on web.</li></ul></div>
+<div class="card"><h3>Which view when</h3><p>List for planning and reordering. Cards for a glance across areas. Deck for working through one area at a time. The choice is remembered, and Settings sets the default. All three read the same tasks, so switching never loses state.</p></div>
+</div>
+</div>
+</section>
+
+<section id="s6">
+<span class="k">6 · Task sheet</span><h2>Fast to fill, honest about tracking</h2>
+<div class="dm">
+<div class="phone" style="height:auto;min-height:420px"><div class="pt"><span class="k">NEW TASK · SUN 29 NOV</span><div class="h" style="font-size:30px">legs</div></div>
+<div class="pb" id="tsheet" style="overflow:visible"></div></div>
+<div class="stack">
+<div class="card"><h3>Fields</h3><div class="wrap" style="margin-top:6px"><table style="min-width:420px"><tr><th>FIELD</th><th>RULE</th></tr>
+<tr><td>Title</td><td>Required. Shortcut parsing: "legs 18:00 mwf" sets title, time and repeat.</td></tr>
+<tr><td>Area</td><td>Required. Defaults to the area of the card or header the plus was tapped from.</td></tr>
+<tr><td>Day</td><td>Defaults to the day being viewed. Chips: Today, Tomorrow, Pick.</td></tr>
+<tr><td>Time</td><td>Optional. Chips: 18:00, +1h, Tonight. Drives the Now row and reminders.</td></tr>
+<tr><td>Counts toward</td><td>Optional segmented control: No habit, or one habit from the same area. Picking a habit explains in one line that the task will appear in Metrics. No habit explains that it stays in this day only.</td></tr>
+<tr><td>Repeat</td><td>None, daily, weekdays, custom days.</td></tr>
+<tr><td>Reminder</td><td>Off, at time, 15 minutes before. Done and Snooze actions on the notification.</td></tr></table></div></div>
+<div class="card"><h3>Interaction rules</h3><ul><li>Save is enabled once title and area exist. Everything else has a default.</li><li>If the chosen area has no habits, the Counts toward control shows a link: "Create a habit".</li><li>Closing with unsaved changes asks first. Dragging down dismisses an untouched sheet.</li></ul></div></div></div>
+</section>
+<section id="s7">
+<span class="k">7 · Metrics</span><h2>Am I staying consistent?</h2>
+<p class="lede">Metrics answers one question across weeks and months. It only reads habit logs, so plain tasks never appear here. The data in the demo is generated, so range and area filters really recalculate it.</p>
+<div class="dm">
+<div class="phone mx" id="mp"><div class="pt"><span class="k">STATS · THROUGH 29 NOV</span><div class="h">Metrics</div>
+<div class="seg" style="display:flex" id="rg"><button data-r="7" style="flex:1">7D</button><button data-r="28" style="flex:1">28D</button><button data-r="90" style="flex:1">90D</button></div>
+<div id="af" style="margin-top:6px"></div></div>
+<div class="pb" id="mbody"></div><div class="tbar"><b>TODAY</b><b class="a">METRICS</b><b>SETTINGS</b></div></div>
+<div class="stack">
+<div class="card"><h3>The seven metrics</h3><div class="wrap" style="margin-top:6px"><table style="min-width:440px"><tr><th>METRIC</th><th>ANSWERS</th><th>DEFINITION</th></tr>
+<tr><td>Rhythm</td><td>How steady am I?</td><td>Done scheduled habit days divided by all scheduled habit days in the range, as a percentage. Compared with the previous range of equal length. Shown as a ten-bar meter.</td></tr>
+<tr><td>Streak</td><td>How long have I kept going?</td><td>Consecutive scheduled days done. One miss is forgiven if the 7 days before it were clean (the rest-day rule, adjustable in Settings). Today does not break a streak until the day closes. Shows longest active and best ever.</td></tr>
+<tr><td>Heatmap</td><td>What does it look like over time?</td><td>One cell per day. Four levels: none (0%), some (1 to 49%), most (50 to 99%), all (100%). Days with nothing scheduled are hollow. Tap a day for its detail and a link to open it in Today.</td></tr>
+<tr><td>Area balance</td><td>Which parts of life get attention?</td><td>Completion rate per area. With an area filter on, it becomes per-habit rates.</td></tr>
+<tr><td>Weekday pattern</td><td>When do I slip?</td><td>Completion rate by weekday. Strongest bar filled, weakest outlined.</td></tr>
+<tr><td>Habit list</td><td>How is each habit trending?</td><td>Rate, current streak and a mini bar chart of the last 8 weeks, one bar per week.</td></tr>
+<tr><td>Insight</td><td>So what?</td><td>One sentence, chosen from templates: weekday dip, area gap, or a quiet improvement. Needs 14 days of data. Always ends with something doable, never a scolding.</td></tr></table></div></div>
+<div class="card"><h3>Rules</h3><ul><li>Ranges: 7D, 28D, 90D, Year. Default 28D. The filter row never scrolls away.</li><li>Colors: one hue in four steps for magnitude. Weakest and missed states are lighter, never red. Every cell and bar has a tap or hover readout and an accessible name ("Thu 12 Nov, 3 of 4 done").</li><li>A table view of any chart is one tap away for VoiceOver and for people who want exact numbers.</li><li>Under 7 days of data: show a progress line "Day 3 of 7, your first picture arrives soon" instead of empty charts.</li><li>Habits with no scheduled days in the range are hidden from the list, not shown as zero.</li><li>Out of scope: plain tasks, points, levels, rankings, sharing to social.</li></ul></div>
+<div class="card"><h3>Milestones</h3><p>Streaks of 7, 30 and 100 days add a bar to the logo wave in the header and play a Success haptic. In Calm and Off the wave just updates. No pop-ups.</p></div>
+</div></div>
+</section>
+
+<section id="s8">
+<span class="k">8 · Settings</span><h2>Everything the app lets you change</h2>
+<p class="lede">Settings is a grouped list. Animation, splash, theme and accent live here and take effect immediately. The controls in this phone are wired to the live settings bar, so changing either updates both.</p>
+<div class="dm">
+<div class="phone" id="sp"><div class="pt"><span class="k">CADENCE 2.0</span><div class="h">Settings</div></div>
+<div class="pb">
+<div class="sg"><h5>APPEARANCE</h5>
+<div class="si"><span>Theme</span><div class="seg"><button data-set="theme=system">AUTO</button><button data-set="theme=light">LIGHT</button><button data-set="theme=dark">DARK</button></div></div>
+<div class="si"><span>Accent</span><div class="grp" id="accs2"></div></div>
+<div class="si"><span>Style pack<small>Optional themes</small></span><b class="k">PIXEL CREAM</b></div>
+<div class="si"><span>App icon<small>Matches accent</small></span><svg class="logo" style="width:46px;height:30px" viewBox="0 0 23 15"><use href="#wave"/></svg></div></div>
+<div class="sg"><h5>MOTION AND FEEDBACK</h5>
+<div class="si"><span>Animation<small id="mn">Small and quick</small></span><div class="seg"><button data-set="motion=off">OFF</button><button data-set="motion=calm">CALM</button><button data-set="motion=lively">LIVELY</button></div></div>
+<div class="si"><span>Celebrations<small>Lively only: finale</small></span><button class="tg" data-tog="celeb" aria-label="Celebrations"></button></div>
+<div class="si"><span>Splash screen</span><div class="seg"><button data-set="splash=off">OFF</button><button data-set="splash=quick">QUICK</button><button data-set="splash=full">FULL</button></div></div>
+<div class="si"><span>Haptics</span><button class="tg" data-tog="haptics" aria-label="Haptics"></button></div>
+<div class="si"><span>Note sounds<small>Off by default</small></span><button class="tg" data-tog="sound" aria-label="Note sounds"></button></div></div>
+<div class="sg"><h5>MY AREAS AND HABITS</h5><div class="si"><span>Areas<small>Fitness, Study, Mind</small></span><b class="k">3 ›</b></div><div class="si"><span>Habits<small>6 active · 0 archived</small></span><b class="k">6 ›</b></div></div>
+<div class="sg"><h5>TODAY</h5><div class="si"><span>Default view</span><b class="k">LIST ›</b></div><div class="si"><span>Day starts at</span><b class="k">04:00 ›</b></div><div class="si"><span>Week starts on</span><b class="k">MON ›</b></div></div>
+<div class="sg"><h5>STREAKS</h5><div class="si"><span>Rest day<small>Forgive one miss a week</small></span><button class="tg" data-tog="rest" aria-label="Rest day"></button></div></div>
+<div class="sg"><h5>DATA</h5><div class="si"><span>iCloud sync</span><b class="k">ON</b></div><div class="si"><span>Export</span><b class="k">CSV · JSON ›</b></div><div class="si"><span>Erase all data</span><b class="k">›</b></div></div>
+</div><div class="tbar"><b>TODAY</b><b>METRICS</b><b class="a">SETTINGS</b></div></div>
+<div class="stack">
+<div class="card"><h3>Specification</h3><div class="wrap" style="margin-top:6px"><table style="min-width:460px"><tr><th>SETTING</th><th>OPTIONS · DEFAULT</th><th>EFFECT</th></tr>
+<tr><td>Theme</td><td>Auto, Light, Dark · Auto</td><td>Auto follows the system. Light is Pixel cream, Dark is Pixel charcoal.</td></tr>
+<tr><td>Accent</td><td>Orange, Cobalt, Mint, Violet, Pink, Yellow · Orange</td><td>Drives logo peak, fills, heatmap steps, app icon variant.</td></tr>
+<tr><td>Style pack</td><td>Pixel, plus optional packs · Pixel</td><td>Swaps tokens (section 10).</td></tr>
+<tr><td>Animation</td><td>Off, Calm, Lively · Calm</td><td>Section 9. If iOS Reduce Motion is on, the default becomes Off and a note says why. The person may still raise it.</td></tr>
+<tr><td>Celebrations</td><td>On, Off · On</td><td>Only has an effect in Lively. Controls the finale and the area sparks.</td></tr>
+<tr><td>Splash screen</td><td>Off, Quick, Full · Quick</td><td>Off shows only the static launch frame. Quick plays splash B. Full plays splash A on first run and B afterward.</td></tr>
+<tr><td>Haptics</td><td>On, Off · On</td><td>On top of the system setting. Never plays when off.</td></tr>
+<tr><td>Note sounds</td><td>On, Off · Off</td><td>Ambient category, respects the silent switch.</td></tr>
+<tr><td>Rest day</td><td>On, Off · On</td><td>Streak forgiveness rule.</td></tr>
+<tr><td>Default view</td><td>List, Cards, Deck · List</td><td>View Today opens in.</td></tr>
+<tr><td>Day starts at</td><td>00:00 to 06:00 · 04:00</td><td>Day boundary for logs.</td></tr>
+<tr><td>Reminders</td><td>Per habit and per task</td><td>Local notifications. A single daily summary time is optional.</td></tr></table></div></div>
+<div class="card"><h3>Areas and habits management</h3><ul><li>Areas: add, rename, reorder by drag, archive. Suggested starters: Fitness, Study, Mind, Home, Money.</li><li>Habits: grouped by area. Editor has name, area, schedule, start date, reminder, archive. A habit shows its streak and "linked tasks this week".</li><li>Archived items live in a collapsed section at the bottom with a Restore action.</li><li>No hard delete for habits with history. Erase all data is the only destructive action and needs a typed confirmation.</li></ul></div></div></div>
+</section>
+
+<section id="s9">
+<span class="k">9 · Motion and feedback</span><h2>Animation is seasoning, and it is optional</h2>
+<p class="lede">Use the Motion control at the top, then complete a whole area on Today in each level.</p>
+<div class="grid">
+<div class="card"><h3>Off</h3><p>No animation from Cadence. State changes are instant. Haptics and color changes remain. The default when iOS Reduce Motion is on.</p></div>
+<div class="card"><h3>Calm (default)</h3><p>Small confirmations: checkbox stamp (160 ms), finished area lifts away (about 640 ms), tray chip appears. No sparks, no overlay, no idle loops. Splash is the quick beat.</p></div>
+<div class="card"><h3>Lively</h3><p>Everything in Calm, slower stamp (320 ms), mini wave and sparks on a finished area, idle breathing logo on Today, and the all-done finale (3 s, once a day, tap to close). Full splash on first run.</p></div>
+</div>
+<h4>Rules every animation must pass</h4>
+<div class="grid">
+<div class="card"><ul><li>It never blocks input. The next tap skips to the end state.</li><li>The result happens first. The flourish follows.</li><li>A single tap triggers at most 480 ms of motion, except the Lively finale.</li></ul></div>
+<div class="card"><ul><li>Nothing loops except the Lively logo, which pauses off-screen and while scrolling.</li><li>Celebrations fire once per area per day, never on undo and never when backfilling.</li><li>Navigation uses system transitions only.</li></ul></div>
+</div>
+<div class="wrap"><table>
+<tr><th>MOMENT</th><th>OFF</th><th>CALM</th><th>LIVELY</th><th>HAPTIC</th></tr>
+<tr><td>Complete task</td><td>Instant</td><td>Stamp, 160 ms</td><td>Stamp, 320 ms</td><td>Light impact</td></tr>
+<tr><td>Undo</td><td>Instant</td><td>Instant</td><td>Instant</td><td>None</td></tr>
+<tr><td>Area finished</td><td>Card removed</td><td>Lift, rise out, fold, 640 ms</td><td>Same plus wave and sparks, 800 ms</td><td>Two taps</td></tr>
+<tr><td>Everything finished</td><td>Message line</td><td>Message line</td><td>Finale, 3 s</td><td>Rhythm: four rising taps, one firm</td></tr>
+<tr><td>Area deck swipe</td><td>Instant</td><td>Four steps, 320 ms</td><td>Four steps, 320 ms</td><td>Selection tick</td></tr>
+<tr><td>Carousel scroll</td><td>Snap only</td><td>Scale and dim in steps</td><td>Scale and dim in steps</td><td>Selection tick per snap</td></tr>
+<tr><td>Change day</td><td>Instant</td><td>Two-frame fade, 120 ms</td><td>Odometer digits, 200 ms</td><td>Selection tick</td></tr>
+<tr><td>Delete and undo</td><td>Instant</td><td>Collapse 200 ms, 5 s undo toast</td><td>Same</td><td>Warning</td></tr>
+<tr><td>Reorder</td><td>Instant</td><td>Lift 2px, neighbors hop</td><td>Same</td><td>Rigid on pickup, soft on drop</td></tr>
+<tr><td>Streak milestone</td><td>Wave updates</td><td>Wave updates</td><td>Wave gains a bar with a step roll</td><td>Success</td></tr></table></div>
+<pre>/* web: one switch drives every demo */
+html[data-motion="off"] *{animation:none!important;transition:none!important}
+const ms = base => motion === 'off' ? 0 : base;      // use for timers
+
+// iOS 17+: read the setting once, inject through the environment
+@Environment(\.accessibilityReduceMotion) var rm
+let level = userChoice ?? (rm ? .off : .calm)
+.sensoryFeedback(.impact(weight: .light), trigger: done)</pre>
+<h4>Haptic rules</h4>
+<p>One haptic per beat (80 ms) at most, always paired with a visual change, never on scroll. Call prepare() on the generator just before use. Web has no haptics on iOS Safari, so visuals carry everything. Streak milestones: 7, 30 and 100 days.</p>
+</section>
+<section id="s10">
+<span class="k">10 · Visual system</span><h2>Pixel cream, Pixel charcoal, and a few optional packs</h2>
+<div class="grid">
+<div class="card"><h3>Color tokens</h3><div class="wrap" style="margin-top:6px"><table style="min-width:380px"><tr><th>TOKEN</th><th>LIGHT</th><th>DARK</th></tr><tr><td>bg</td><td>#EFE8D8</td><td>#1C1B19</td></tr><tr><td>card</td><td>#F7F2E6</td><td>#26241F</td></tr><tr><td>ink</td><td>#1C1B19</td><td>#EFE8D8</td></tr><tr><td>mute</td><td>#6B665B</td><td>#A8A08F</td></tr><tr><td>line</td><td>#BDB4A0</td><td>#4A463D</td></tr><tr><td>header bar</td><td>#1C1B19</td><td>#0F0E0C</td></tr><tr><td>accent</td><td colspan="2">user choice, default #FF5B2E</td></tr><tr><td>on-accent</td><td colspan="2">#1C1B19 always</td></tr></table></div>
+<div class="sw"><b style="background:var(--bg)"></b><b style="background:var(--card)"></b><b style="background:var(--ink)"></b><b style="background:var(--acc)"></b></div></div>
+<div class="card"><h3>Contrast rules</h3><ul><li>Orange on cream is about 2.5:1. Use it as a fill with ink on top (about 5.6:1), never as body text on light.</li><li>On charcoal, orange is about 4.8:1 and may be text.</li><li>Any accent chosen in Settings must keep ink-on-accent at 4.5:1 or better. Picker only offers colors that pass.</li><li>Heatmap steps use accent at 30%, 62% and 100% mixed into the card color, plus an ink outline on the top step so it is not color-alone.</li></ul></div>
+<div class="card"><h3>Type</h3><ul><li>Pixelify Sans for everything read: 15 body, 18 rows, 20 titles, 28 and 40 to 60 for large titles and numbers.</li><li>Silkscreen for labels only, 12px minimum, letter-spaced, uppercase.</li><li>iOS: map body steps to Dynamic Type and cap at accessibility large. Labels scale too, at a smaller ratio.</li></ul></div>
+<div class="card"><h3>Shape and spacing</h3><ul><li>4px spacing grid. Borders are a 2px pixel notch (four offset shadows), no radii, no blur.</li><li>Touch targets 44px. Row height 46px, Now row 62px, card header 42px.</li><li>Dotted 2px dividers between rows. Pixel check mark on an 8x8 grid.</li><li>Focus on web: 2px accent outline, 2px offset.</li></ul></div>
+</div>
+<h4>Component inventory</h4>
+<p>Checkbox, task row, Now row, area header bar, area card, carousel, area deck, Done tray chip, week strip, segmented control, toggle, chip, tag, pip, heat cell, meter, bar row, mini bar chart, sheet, toast with countdown bar, empty state, logo wave. Each has a default, pressed, disabled and focused state in the component library.</p>
+<h4>Optional style packs</h4>
+<p>Layout, spacing and motion are identical in every pack. Only color, border style and font change, so a pack is just a token file. Recommend shipping Pixel (cream and charcoal) first and adding packs later.</p>
+<div class="wrap"><table><tr><th>PACK</th><th>PALETTE</th><th>NOTES</th></tr>
+<tr><td>Terminal blue</td><td>#070B14 · #CFE3FF · #4DA3FF</td><td>Monospace, low glare at night. Blue on navy 7.5:1. Best first extra pack.</td></tr>
+<tr><td>Midnight arcade</td><td>#14122B · #F4F1FF · #3DFFB0</td><td>Accent may be text, 14:1.</td></tr>
+<tr><td>Blueprint</td><td>#2347B8 · #FFFFFF · #FFD23F</td><td>White on cobalt 6.5:1.</td></tr>
+<tr><td>Sticker pop</td><td>#FBE4EC · #3A1F33 · #FF6FA5</td><td>Hard offset shadows. Pink is a fill only.</td></tr>
+<tr><td>Handheld green</td><td>#9BBC0F · #0F380F</td><td>Four tones only. Hierarchy from size and caps, not tint.</td></tr></table></div>
+</section>
+
+<section id="s11">
+<span class="k">11 · Launch and splash</span><h2>Quick by default, full on first run</h2>
+<p>Click a phone to replay it. These follow the motion level and the Splash setting.</p>
+<div class="ph-row">
+<div class="ph-w"><button class="ph sa go" data-sp aria-label="Replay splash A"><span class="wl"></span><span class="nm">CADENCE</span><span class="tg2">FIND YOUR RHYTHM</span></button><span class="k">A · First run, 1.6 s</span></div>
+<div class="ph-w"><button class="ph sb go" data-sp aria-label="Replay splash B"><span class="wl"></span><span class="nm">CADENCE</span></button><span class="k">B · Quick beat, 320 ms</span></div>
+<div class="ph-w"><button class="ph sc go" data-sp aria-label="Replay handoff"><span class="t">Today</span><span class="pp"><i class="pip on"></i><i class="pip on"></i><i class="pip"></i><i class="pip"></i><i class="pip"></i></span></button><span class="k">C · Handoff into Today</span></div></div>
+<div class="grid"><div class="card"><h3>Which plays when</h3><ul><li>Splash Off: static launch frame only.</li><li>Quick: B on cold launch, then C into Today.</li><li>Full: A on first run only, then B.</li><li>Warm launches always go straight to Today. Off animation level shows the static frame only.</li></ul></div>
+<div class="card"><h3>iOS launch screen</h3><p>The system launch screen must be static: a plain cream frame (charcoal in dark). Start the animation on the same frame so there is no flash. Never make people wait for the splash. Data loads behind it, and tapping skips it.</p></div>
+<div class="card"><h3>Web and PWA</h3><ul><li>Manifest background_color and theme_color cream, ink for dark.</li><li>Apple touch icon and startup images.</li><li>Inline critical CSS so first paint is cream, not white.</li></ul></div></div>
+</section>
+
+<section id="s12">
+<span class="k">12 · States and edge cases</span><h2>What every screen does when things are not ideal</h2>
+<div class="wrap"><table><tr><th>SITUATION</th><th>BEHAVIOR</th></tr>
+<tr><td>First launch</td><td>Three steps: pick areas, add one habit per area from suggestions or your own, choose a reminder time. Lands on Today with a ghost row for each habit scheduled today. Skippable at any step.</td></tr>
+<tr><td>No tasks today</td><td>Empty state with the wave logo, "Nothing planned" and a Plan today button. Ghost rows for scheduled habits still show.</td></tr>
+<tr><td>All done</td><td>Header shows "All in rhythm" in text, plus the Lively finale if enabled. Never a modal that needs dismissing in Calm and Off.</td></tr>
+<tr><td>Missed day</td><td>Heatmap cell and week-strip dot become a flat line. No red, no notification, no message.</td></tr>
+<tr><td>Past day</td><td>Editable, tagged BACKFILLING. Completing a tracked task there updates its log and Metrics.</td></tr>
+<tr><td>Future day</td><td>Can plan tasks. Cannot tick them.</td></tr>
+<tr><td>Habit edited</td><td>Schedule changes apply from today onward. Past logs are not rewritten.</td></tr>
+<tr><td>Habit archived</td><td>Disappears from Today and pickers. History stays in Metrics under that habit.</td></tr>
+<tr><td>Linked task deleted</td><td>Its log for that day reverts to the scheduled state (missed after day closes). The undo toast restores both.</td></tr>
+<tr><td>Offline or sync conflict</td><td>Everything works offline. On conflict the latest edit per task wins, and completed always beats not completed.</td></tr>
+<tr><td>Timezone or clock change</td><td>Logs are stored by local date string, so travelling does not move a completed task to another day.</td></tr>
+<tr><td>Under 7 days of data</td><td>Metrics shows progress toward the first picture instead of empty charts.</td></tr>
+<tr><td>Very long area</td><td>Card scrolls inside itself. List view just grows.</td></tr></table></div>
+</section>
+
+<section id="s13">
+<span class="k">13 · Platform</span><h2>Use the platform, not just the pixels</h2>
+<div class="wrap"><table><tr><th>FEATURE</th><th>IOS</th><th>WEB / PWA</th></tr>
+<tr><td>Data</td><td>SwiftData with CloudKit. Offline first.</td><td>IndexedDB behind a service worker, synced to the same backend.</td></tr>
+<tr><td>Haptics</td><td>sensoryFeedback and Core Haptics, matched to the motion table.</td><td>Not on iOS Safari. Enhancement only.</td></tr>
+<tr><td>Reminders</td><td>Local notifications with Done and Snooze actions.</td><td>Web Push after install to Home Screen (iOS 16.4+).</td></tr>
+<tr><td>Auto-logging</td><td>HealthKit for sleep, water, workouts. Ticks a linked habit with a "from Health" tag.</td><td>Manual quick-log buttons.</td></tr>
+<tr><td>Widgets</td><td>Small: today's pips. Medium: next 3 tasks. Lock Screen: streak wave.</td><td>Badging API for the count.</td></tr>
+<tr><td>Shortcuts</td><td>App Intents: "Complete legs", "Log water". Spotlight, Siri, Action button.</td><td>Keyboard: j and k move, space toggles, n new.</td></tr>
+<tr><td>Accessibility</td><td>VoiceOver actions on rows (Complete, Edit, Delete, Move up, Move down) and cards (Next area, Previous area). Dynamic Type. Reduce Motion.</td><td>aria-label on every icon button, prefers-reduced-motion and prefers-color-scheme.</td></tr>
+<tr><td>Safe areas</td><td>Respect Dynamic Island and the home indicator. Tab bar sits above it.</td><td>viewport-fit=cover, env(safe-area-inset-*), dvh units.</td></tr>
+<tr><td>Live Activity</td><td>Workout timer in the Dynamic Island. Later phase.</td><td>None.</td></tr></table></div>
+</section>
+
+<section id="s14">
+<span class="k">14 · Build spec</span><h2>What an engineer builds, in order</h2>
+<div class="grid">
+<div class="card"><h3>M1 · Core loop</h3><ul><li>Data model, local persistence, sync stub.</li><li>Today: list view, week strip, add and edit task sheet, completion, ghost habit rows.</li><li>Settings: areas and habits management.</li><li>Tokens: color, type, spacing, beat durations.</li></ul></div>
+<div class="card"><h3>M2 · Metrics</h3><ul><li>Log derivation and the six calculations.</li><li>Metrics screen with filters, heatmap, balance, weekday, habit list, insight.</li><li>Table view for each chart.</li></ul></div>
+<div class="card"><h3>M3 · Settings and themes</h3><ul><li>Appearance, Motion and feedback, Streaks, Data and export.</li><li>Dark mode, accent picker, motion level plumbed everywhere.</li><li>Splash A, B, C.</li></ul></div>
+<div class="card"><h3>M4 · Cards views</h3><ul><li>Areas carousel with scale, dots, Done tray and pull-away.</li><li>Area deck with swipe, snap-back, buttons and VoiceOver actions.</li><li>Default view setting.</li></ul></div>
+<div class="card"><h3>M5 · Native</h3><ul><li>Notifications with actions, widgets, App Intents, HealthKit.</li></ul></div>
+<div class="card"><h3>M6 · Polish</h3><ul><li>Celebrations and finale, milestone wave bars, note sounds, extra packs, Live Activity.</li></ul></div>
+</div>
+<h4>Core definitions</h4>
+<pre>type Area  = { id; name; position; archivedAt? }
+type Habit = { id; areaId; name; startDate; archivedAt?
+               schedule: {kind:'daily'} | {kind:'days', days:number[]} | {kind:'perWeek', n:number} }
+type Task  = { id; areaId; date: 'YYYY-MM-DD'; title; time?: 'HH:mm'
+               habitId?; doneAt?; note?; repeat?; position }
+type Log   = { habitId; date; state:'done'|'missed'|'rest'|'off'; source:'task'|'health'|'manual' }
+
+rhythm(range)  = sum(done) / sum(scheduled)            // habit logs only
+level(day)     = done/scheduled -> 0 | 1-49 | 50-99 | 100
+streak         = consecutive scheduled days done; a miss is forgiven if
+                 no miss in the previous 7 days; open day never breaks it
+visibleAreas(day) = areas with at least one undone task   // Cards and Deck
+</pre>
+<h4>Acceptance checks</h4>
+<div class="grid"><div class="card"><ul><li>Ticking a task updates every view in under 100 ms and survives relaunch.</li><li>A plain task never changes any Metrics number.</li><li>Unticking the last task of a finished area returns it to Cards and Deck.</li><li>With Animation Off, no view uses a timer-based visual transition.</li></ul></div>
+<div class="card"><ul><li>Every gesture has a button or VoiceOver alternative.</li><li>All text passes 4.5:1 in every theme and accent offered.</li><li>Cold launch to usable Today under 400 ms on a three-year-old phone.</li><li>All 14 sections' states in section 12 have a designed screen.</li></ul></div></div>
+</section>
+</main>
+<script>
+(function(){
+var $=function(s,c){return (c||document).querySelector(s)},$$=function(s,c){return [].slice.call((c||document).querySelectorAll(s))};
+var RM=matchMedia('(prefers-reduced-motion:reduce)').matches,root=document.documentElement;
+var ST={motion:RM?'off':'calm',theme:'system',accent:'#FF5B2E',celeb:true,haptics:true,sound:false,rest:true,splash:'quick'};
+var ACC=[['Orange','#FF5B2E'],['Cobalt','#4C8DFF'],['Mint','#3FD08B'],['Violet','#A78BFA'],['Pink','#FF6FA5'],['Yellow','#FFC531']];
+var H=[12,36,60,44,28,12],HM=[6,12,18,12,6],HB=[16,36,64,92,116,128,116,92,64,36,16,10];
+function bars(a){return a.map(function(h,i){return '<i style="--h:'+h+'px;--n:'+i+'"></i>'}).join('')}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function apply(){
+ root.setAttribute('data-motion',ST.motion);
+ if(ST.theme==='system')root.removeAttribute('data-theme');else root.setAttribute('data-theme',ST.theme);
+ root.style.setProperty('--acc',ST.accent);
+ $$('[data-set]').forEach(function(b){var p=b.dataset.set.split('=');b.setAttribute('aria-pressed',String(ST[p[0]]===p[1]))});
+ $$('[data-tog]').forEach(function(b){b.setAttribute('aria-pressed',String(!!ST[b.dataset.tog]))});
+ $$('.sw1').forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.c===ST.accent))});
+ var mn=$('#mn');if(mn)mn.textContent={off:'No animation',calm:'Small and quick',lively:'Full flourishes'}[ST.motion];
+}
+['#accs','#accs2'].forEach(function(id){var g=$(id);ACC.forEach(function(a){var b=document.createElement('button');b.className='sw1';b.style.background=a[1];b.dataset.c=a[1];b.setAttribute('aria-label',a[0]+' accent');g.appendChild(b)})});
+document.addEventListener('click',function(e){
+ var b=e.target.closest('[data-set]');if(b){var p=b.dataset.set.split('=');ST[p[0]]=p[1];apply();if(p[0]==='motion'&&typeof render==='function')render();return}
+ b=e.target.closest('[data-tog]');if(b){ST[b.dataset.tog]=!ST[b.dataset.tog];apply();return}
+ b=e.target.closest('.sw1');if(b){ST.accent=b.dataset.c;apply()}
+});
+if(RM){var n=document.createElement('span');n.className='k';n.textContent='System Reduce Motion is on, so demos start at Off';$('.bar').appendChild(n)}
+
+/* ---------- Today prototype ---------- */
+var AR=[{n:'FITNESS',t:[['legs','18:00','Gym'],['water',null,'Hydrate'],['stretch',null,null]]},{n:'STUDY',t:[['feature docs','20:00','Study'],['implementation demo',null,null]]},{n:'MIND',t:[['journal',null,'Journal'],['read',null,'Reading'],['call mom',null,null]]}];
+var DS=['T','F','S','S','M','T','W'],DF=['Thursday','Friday','Saturday','Sunday','Monday','Tuesday','Wednesday'],DN=[26,27,28,29,30,1,2],DA=['THU','FRI','SAT','SUN','MON','TUE','WED'];
+var D=[],sel=3,view='list',order=[],last={},finShown=false,qai=0,finT;
+function mk(i){var a=AR.map(function(x){return {n:x.n,t:x.t.map(function(y){return {t:y[0],time:y[1],h:y[2],d:false}})}});
+ if(i>3)a.forEach(function(x){x.t=x.t.filter(function(t){return (t.h&&t.time)||t.t==='journal'})});
+ var f=[];a.forEach(function(x){x.t.forEach(function(t){f.push(t)})});
+ if(i<3){f.forEach(function(t){t.d=true});for(var k=0;k<=i;k++)f[f.length-1-k*2].d=false}
+ if(i===3)f.forEach(function(t){if(t.t==='water'||t.t==='journal')t.d=true});
+ return a}
+function reset(){D=[0,1,2,3,4,5,6].map(mk);finShown=false;last={}}
+reset();
+function cur(){return D[sel]}
+function tot(){var n=0,d=0;cur().forEach(function(a){a.t.forEach(function(t){n++;if(t.d)d++})});return [d,n]}
+function aDone(a){return a.t.length>0&&a.t.every(function(t){return t.d})}
+function visible(){return cur().map(function(a,i){return {a:a,i:i}}).filter(function(o){return o.a.t.length&&!aDone(o.a)})}
+function hap(t){var h=$('#hap');if(!h)return;if(!ST.haptics){h.textContent='OFF';return}h.textContent=t;h.classList.add('f');setTimeout(function(){h.classList.remove('f')},300)}
+function ckb(t,ai,ti){return '<button class="cb" aria-pressed="'+t.d+'" aria-label="'+esc(t.t)+'" data-a="'+ai+'" data-t="'+ti+'"'+(sel>3?' aria-disabled="true"':'')+'><svg><use href="#ck"/></svg></button>'}
+function row(t,ai,ti,now){var fut=sel>3,sub=(now?'NOW · ':'')+(t.time||'')+(fut?(t.time?' · ':'')+'PLANNED':'');
+ return '<div class="row'+(t.d?' dn':'')+(now?' now':'')+'">'+ckb(t,ai,ti)+'<span class="t">'+esc(t.t)+(sub?'<small>'+sub+'</small>':'')+'</span>'+(t.h?'<span class="tag">HABIT</span>':'')+'</div>'}
+function hdr(a){var n=a.t.filter(function(t){return t.d}).length;return '<div class="ah"><span>'+a.n+'</span><span class="mw">'+bars(HM)+'</span><small>'+n+'/'+a.t.length+'</small></div>'}
+function emptyV(msg){return '<div class="empty"><div class="wl idle">'+bars(H)+'</div><b>'+msg+'</b></div>'}
+function rList(){var c=cur(),h='',now=null;
+ if(sel===3)c.forEach(function(a,ai){a.t.forEach(function(t,ti){if(!now&&t.time&&!t.d)now=ai+'-'+ti})});
+ c.forEach(function(a,ai){if(!a.t.length)return;h+='<div class="ar">'+hdr(a)+a.t.map(function(t,ti){return row(t,ai,ti,now===ai+'-'+ti)}).join('')+'</div>'});
+ if(!h)h=emptyV('Nothing planned');
+ return h+'<form class="qa" id="qa"><input id="qin" placeholder="Add task, e.g. stretch 07:30" aria-label="New task"><select id="qar" aria-label="Area">'+AR.map(function(a,i){return '<option value="'+i+'"'+(i===qai?' selected':'')+'>'+a.n+'</option>'}).join('')+'</select><button class="btn" type="submit">ADD</button></form>'}
+function trayH(){var dn=cur().map(function(a,i){return {a:a,i:i}}).filter(function(o){return o.a.t.length&&aDone(o.a)});
+ return '<div class="tray"><span class="k">DONE</span>'+(dn.length?dn.map(function(o){return '<button data-undo="'+o.i+'" aria-label="Undo '+o.a.n+'">'+o.a.n+' ✓</button>'}).join(''):'<span class="k">NOTHING YET</span>')+'</div>'}
+function rCards(){var v=visible(),h='';
+ if(!v.length)h+=emptyV(tot()[1]?'All in rhythm':'Nothing planned');
+ else h+='<div class="car2" id="car2">'+v.map(function(o){return '<div class="cc2" data-ai="'+o.i+'">'+hdr(o.a)+o.a.t.map(function(t,ti){return row(t,o.i,ti,false)}).join('')+'</div>'}).join('')+'</div><div class="dots2" id="dots2"></div>';
+ return h+trayH()}
+function initCar(){var car=$('#car2');if(!car)return;var cs=$$('.cc2',car),dots=$('#dots2');
+ dots.innerHTML=cs.map(function(c,i){return '<button data-go="'+i+'" aria-label="Area '+(i+1)+'"><i class="pip"></i></button>'}).join('');
+ function upd(){var cr=car.getBoundingClientRect(),mid=cr.left+cr.width/2,best=0,bd=1e9;
+  cs.forEach(function(c,i){if(c.classList.contains('away')||c.classList.contains('lift'))return;var r=c.getBoundingClientRect(),d=Math.abs(r.left+r.width/2-mid),n=Math.min(d/r.width,1);
+   if(ST.motion!=='off'){var q=Math.round(n*4)/4;c.style.transform='scale('+(1-.08*q)+')';c.style.opacity=1-.4*q}else{c.style.transform='';c.style.opacity=''}
+   if(d<bd){bd=d;best=i}});
+  cs.forEach(function(c,i){c.classList.toggle('on',i===best)});
+  $$('.pip',dots).forEach(function(p,i){p.classList.toggle('on',i===best)});
+  if(car._i!==undefined&&car._i!==best)hap('SELECTION');car._i=best}
+ car.onscroll=upd;upd();setTimeout(upd,60)}
+function goCard(i){var car=$('#car2');if(!car)return;var c=$$('.cc2',car)[i];if(!c)return;
+ car.scrollTo({left:car.scrollLeft+(c.getBoundingClientRect().left-car.getBoundingClientRect().left)-(car.clientWidth-c.offsetWidth)/2,behavior:ST.motion==='off'?'auto':'smooth'})}
+function dOrder(){var v=visible().map(function(o){return o.i});order=order.filter(function(i){return v.indexOf(i)>-1});v.forEach(function(i){if(order.indexOf(i)<0)order.push(i)})}
+function dcard(i,d){var a=cur()[i],vis=visible().map(function(o){return o.i});
+ return '<div class="dc" data-ai="'+i+'" style="z-index:'+(9-d)+';transform:translateY('+d*8+'px) scale('+(1-d*.04)+')">'+hdr(a)+'<div class="rows">'+a.t.map(function(t,ti){return row(t,i,ti,false)}).join('')+'</div><div class="ft"><span class="k">AREA '+(vis.indexOf(i)+1)+' OF '+vis.length+'</span><span class="k">‹ SWIPE ›</span></div></div>'}
+function rDeck(){dOrder();if(!order.length)return emptyV(tot()[1]?'All in rhythm':'Nothing planned')+trayH();
+ var h='<div class="deck" id="deck">';order.slice(0,3).reverse().forEach(function(i,j,a){h+=dcard(i,a.length-1-j)});
+ var vis=visible().map(function(o){return o.i});
+ return h+'</div><div class="dnav"><button class="btn" data-dn="-1" aria-label="Previous area">‹ PREV</button><span>'+vis.map(function(i){return '<i class="pip'+(i===order[0]?' on':'')+'"></i>'}).join('')+'</span><button class="btn" data-dn="1" aria-label="Next area">NEXT ›</button></div>'+trayH()}
+function initDeck(enter){var dk=$('#deck');if(!dk)return;var c=dk.lastElementChild,sx=0,dx=0,down=false,drag=false;
+ c.onpointerdown=function(e){down=true;drag=false;sx=e.clientX;dx=0};
+ c.onpointermove=function(e){if(!down)return;dx=e.clientX-sx;if(!drag&&Math.abs(dx)>8){drag=true;try{c.setPointerCapture(e.pointerId)}catch(x){}c.style.transition='none'}
+  if(drag)c.style.transform='translateX('+Math.round(dx/4)*4+'px) rotate('+Math.round(dx/40)+'deg)'};
+ c.onpointerup=c.onpointercancel=function(){if(!down)return;down=false;if(!drag)return;drag=false;
+  if(Math.abs(dx)>c.offsetWidth*.4)swipe(dx<0?1:-1);else{c.style.transition=ST.motion==='off'?'none':'transform .16s steps(2)';c.style.transform=''}};
+ if(enter&&ST.motion!=='off'){c.style.transition='none';c.style.transform='translateX(-380px) rotate(-8deg)';void c.offsetWidth;c.style.transition='transform .32s steps(4)';c.style.transform=''}}
+function swipe(dir){var dk=$('#deck');if(!dk||order.length<2)return;var c=dk.lastElementChild;hap('SELECTION');
+ function after(){if(dir>0)order.push(order.shift());else order.unshift(order.pop());render(dir<0)}
+ if(ST.motion==='off'){after();return}
+ c.style.transition='transform .32s steps(4)';c.style.transform='translateX('+(-dir*380)+'px) rotate('+(-dir*8)+'deg)';setTimeout(after,320)}
+function sparks(el){for(var i=0;i<8;i++){var s=document.createElement('b');s.className='sp';s.style.cssText='left:'+(50+i*16)+'px;--dx:'+((i-3.5)*12)+'px;--dy:'+(((i%3)-1)*18)+'px';el.appendChild(s);(function(x){setTimeout(function(){x.remove()},800)})(s)}}
+function pullAway(el,done){var m=ST.motion;if(m==='off'){done();return}var lv=m==='lively';el.style.pointerEvents='none';
+ if(lv){var w=el.querySelector('.mw');if(w)w.classList.add('on');sparks(el)}
+ el.classList.add('lift');setTimeout(function(){el.classList.add('away')},lv?200:120);
+ setTimeout(function(){el.classList.add('fold')},lv?560:440);setTimeout(done,lv?800:640)}
+function prog(){var t=tot(),p='';for(var i=0;i<t[1];i++)p+='<i class="pip'+(i<t[0]?' on':'')+'"></i>';
+ $('#prg').innerHTML='<span>'+p+'</span><span class="k">'+t[0]+' / '+t[1]+' DONE</span>'+(t[1]&&t[0]===t[1]?'<span class="k" style="color:var(--ink)">· ALL IN RHYTHM</span>':'')}
+function rWeek(){$('#wk').innerHTML=DA.map(function(d,i){var n=0,dn=0;D[i].forEach(function(a){a.t.forEach(function(t){n++;if(t.d)dn++})});
+ var bg=dn===0?'var(--bg)':dn===n?'var(--acc)':'var(--l2)';
+ return '<button data-day="'+i+'" aria-pressed="'+(i===sel)+'" class="'+(i===3?'td':'')+'" aria-label="'+DF[i]+' '+DN[i]+'">'+DS[i]+'<em>'+DN[i]+'</em><i style="display:block;width:6px;height:6px;margin:1px auto 0;background:'+bg+';box-shadow:inset 0 0 0 1px var(--ink)"></i></button>'}).join('')}
+function render(enter){
+ $('#tdate').textContent=DA[sel]+' · '+DN[sel]+(sel<5?' NOV':' DEC')+(sel<3?' · BACKFILLING':sel>3?' · PLANNING':'');
+ $('#tp .h').textContent=sel===3?'Today':DF[sel];rWeek();
+ $$('#tp [data-v]').forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.v===view))});
+ prog();var vw=$('#vw');vw.innerHTML=view==='list'?rList():view==='cards'?rCards():rDeck();
+ if(view==='cards')initCar();if(view==='deck')initDeck(enter===true)}
+function showFin(){if(sel!==3||!ST.celeb||ST.motion!=='lively'||finShown)return;finShown=true;var f=$('#fin');f.classList.add('on');clearTimeout(finT);finT=setTimeout(function(){f.classList.remove('on')},3000)}
+function toggle(ai,ti,el){var a=cur()[ai],t=a.t[ti];if(sel>3)return;t.d=!t.d;if(t.d){last[sel+'-'+ai]=ti;if(sel===3)hap('LIGHT IMPACT')}
+ el.setAttribute('aria-pressed',t.d);el.classList.remove('st');void el.offsetWidth;if(t.d)el.classList.add('st');
+ var rw=el.closest('.row');if(rw)rw.classList.toggle('dn',t.d);
+ var box=el.closest('.ar,.cc2,.dc');if(box){var s=box.querySelector('.ah small');if(s)s.textContent=a.t.filter(function(x){return x.d}).length+'/'+a.t.length}
+ prog();
+ if(t.d&&aDone(a)){
+  if(sel===3)hap('TWO TAPS');
+  if(box&&(box.classList.contains('cc2')||box.classList.contains('dc')))pullAway(box,function(){render()});
+  else if(box&&ST.motion==='lively'){var w=box.querySelector('.mw');if(w)w.classList.add('on')}
+  var tt=tot();if(sel===3&&tt[0]===tt[1]){setTimeout(function(){hap('RHYTHM · 5 TAPS')},120);setTimeout(showFin,ST.motion==='lively'?900:0)}}}
+function addTask(txt,ai){var m=txt.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/),time=m?(m[1].length<2?'0'+m[1]:m[1])+':'+m[2]:null,title=txt.replace(m?m[0]:'','').replace(/\s+/g,' ').trim();if(!title)return;cur()[ai].t.push({t:title,time:time,h:null,d:false});render()}
+$('#pbody').innerHTML='<div id="prg" class="prg"></div><div id="vw"></div>';
+$('#tp').addEventListener('click',function(e){var t=e.target,b;
+ if(b=t.closest('.cb')){if(b.getAttribute('aria-disabled')!=='true')toggle(+b.dataset.a,+b.dataset.t,b);return}
+ if(b=t.closest('[data-day]')){sel=+b.dataset.day;hap('SELECTION');render();return}
+ if(b=t.closest('[data-v]')){view=b.dataset.v;render();return}
+ if(b=t.closest('[data-undo]')){var i=+b.dataset.undo,a=cur()[i],k=last[sel+'-'+i];if(k===undefined||!a.t[k])k=a.t.length-1;a.t[k].d=false;render();return}
+ if(b=t.closest('[data-go]')){goCard(+b.dataset.go);return}
+ if(b=t.closest('[data-dn]')){swipe(+b.dataset.dn);return}
+ if(b=t.closest('.cc2')){if(!b.classList.contains('on'))goCard($$('.cc2').indexOf(b))}});
+$('#tp').addEventListener('submit',function(e){e.preventDefault();addTask($('#qin').value,+$('#qar').value)});
+$('#tp').addEventListener('change',function(e){if(e.target.id==='qar')qai=+e.target.value});
+$('#tp').addEventListener('keydown',function(e){if(e.target.tagName==='INPUT')return;var d=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0;if(!d)return;if(view==='deck')swipe(d);else if(view==='cards'){var c=$('#car2');if(c)goCard(Math.max(0,Math.min($$('.cc2',c).length-1,(c._i||0)+d)))}});
+$('#fin').addEventListener('click',function(){this.classList.remove('on')});
+$('#big').innerHTML=bars(HB);
+$('#rst').addEventListener('click',function(){reset();sel=3;order=[];render()});
+
+/* ---------- Task sheet demo ---------- */
+var HABS=[['GYM','HYDRATE'],['STUDY'],['JOURNAL','READING']],TS={a:0,h:'GYM',tm:'18:00',rp:'NONE'};
+function seg(n,o,v){return '<div class="seg" style="display:flex;flex-wrap:wrap;margin-bottom:10px">'+o.map(function(x){return '<button data-ts="'+n+'" data-val="'+x+'" aria-pressed="'+(x===v)+'">'+x+'</button>'}).join('')+'</div>'}
+function rSheet(){var hb=['NO HABIT'].concat(HABS[TS.a]);
+ $('#tsheet').innerHTML='<span class="k">AREA</span>'+seg('a',AR.map(function(a){return a.n}),AR[TS.a].n)+'<span class="k">TIME</span>'+seg('tm',['18:00','+1H','TONIGHT','NONE'],TS.tm)+'<span class="k">COUNTS TOWARD</span>'+seg('h',hb,TS.h)+
+ '<p style="font-size:15px;color:var(--mute)">'+(TS.h==='NO HABIT'?'Plain task. It stays in this day only and never appears in Metrics.':'Tracked. Completing it logs '+TS.h+' and it counts in Metrics.')+'</p><span class="k">REPEAT</span>'+seg('rp',['NONE','DAILY','MWF'],TS.rp)+
+ '<div class="ar" style="margin:6px 4px 12px 2px"><div class="row"><button class="cb" aria-label="preview" tabindex="-1"><svg><use href="#ck"/></svg></button><span class="t">legs'+(TS.tm!=='NONE'?'<small>'+TS.tm+'</small>':'')+'</span>'+(TS.h!=='NO HABIT'?'<span class="tag">HABIT</span>':'')+'</div></div><button class="btn" style="width:100%">SAVE TASK</button>'}
+$('#tsheet').addEventListener('click',function(e){var b=e.target.closest('[data-ts]');if(!b)return;var k=b.dataset.ts,v=b.dataset.val;
+ if(k==='a'){TS.a=AR.map(function(a){return a.n}).indexOf(v);TS.h='NO HABIT'}else TS[k]=v;rSheet()});
+rSheet();
+
+/* ---------- Metrics prototype (generated data) ---------- */
+var HBS=[['Gym','FITNESS',[1,3,5],.8],['Hydrate','FITNESS',[0,1,2,3,4,5,6],.72],['Study','STUDY',[1,2,3,4,5],.68],['Demo build','STUDY',[2,4],.6],['Journal','MIND',[0,1,2,3,4,5,6],.62],['Reading','MIND',[0,1,2,3,4,5,6],.5]];
+var N=180,TODAY=new Date(2026,10,29),MN=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'],WD=['SUN','MON','TUE','WED','THU','FRI','SAT'];
+function rng(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+var R=rng(7),DT=[],DW=[],M,i;
+for(i=0;i<N;i++){var dd=new Date(TODAY);dd.setDate(TODAY.getDate()-(N-1-i));DT.push(dd);DW.push(dd.getDay())}
+M=HBS.map(function(h){var s=[],d=[];for(var j=0;j<N;j++){var sc=h[2].indexOf(DW[j])>-1;s.push(sc);var p=h[3]+.12*(j/N)-((DW[j]===0||DW[j]===6)&&h[1]!=='FITNESS'?.18:0);d.push(sc&&R()<p)}return {s:s,d:d}});
+var rg=28,af='ALL',selDay=null;
+function ks(){return HBS.map(function(h,k){return k}).filter(function(k){return af==='ALL'||HBS[k][1]===af})}
+function rate(list,a,b,dow){var s=0,d=0;list.forEach(function(k){for(var j=a;j<b;j++){if(dow!==undefined&&DW[j]!==dow)continue;if(M[k].s[j]){s++;if(M[k].d[j])d++}}});return s?d/s:null}
+function pct(x){return x===null?'–':Math.round(x*100)+'%'}
+function streak(k){var m=M[k],cur=0,lm=-99,j,best=0,c=0;
+ for(j=N-1;j>=0;j--){if(!m.s[j])continue;if(m.d[j]){cur++}else{if(j===N-1)continue;if(ST.rest&&(lm===-99||lm-j>=7)){lm=j;continue}break}}
+ lm=-99;for(j=0;j<N;j++){if(!m.s[j])continue;if(m.d[j]){c++;if(c>best)best=c}else{if(ST.rest&&(lm===-99||j-lm>=7)){lm=j}else{c=0;lm=j}}}
+ return [cur,Math.max(best,cur)]}
+function lvl(list,j){var s=0,d=0;list.forEach(function(k){if(M[k].s[j]){s++;if(M[k].d[j])d++}});if(!s)return null;var r=d/s;return r===0?0:r<.5?1:r<1?2:3}
+function dstr(j){return WD[DW[j]]+' '+DT[j].getDate()+' '+MN[DT[j].getMonth()]}
+function rM(){
+ var L=ks(),a=N-rg,r=rate(L,a,N),pr=rate(L,Math.max(0,a-rg),a),pc=r===null?0:Math.round(r*100),dl=(r!==null&&pr!==null)?pc-Math.round(pr*100):0,h='';
+ var on=Math.round(pc/10),meter='';for(var q=0;q<10;q++)meter+='<i class="'+(q<on?'on':'')+'"></i>';
+ h+='<div class="cardm"><span class="k">RHYTHM · LAST '+rg+' DAYS</span><div class="num">'+pc+'<small>%</small></div><div class="meter" role="img" aria-label="Rhythm '+pc+' percent">'+meter+'</div><p class="k" style="margin:8px 0 0">'+(dl>0?'UP '+dl+' PTS':dl<0?'DOWN '+(-dl)+' PTS':'LEVEL')+' VS PREVIOUS '+rg+' DAYS</p></div>';
+ var bk=L[0],bs=[0,0];L.forEach(function(k){var s=streak(k);if(s[0]>=bs[0]){bs=s;bk=k}});
+ h+='<div class="cardm"><span class="k">STREAK · '+HBS[bk][0].toUpperCase()+'</span><div class="num">'+bs[0]+'<small> DAYS</small></div><p class="k" style="margin:6px 0 0">BEST EVER '+bs[1]+(ST.rest?' · 1 REST DAY A WEEK FORGIVEN':'')+'</p></div>';
+ var cs=rg===7?'30px':rg===28?'22px':'15px',lead=(DW[a]+6)%7,cells='',j;
+ for(j=0;j<lead;j++)cells+='<button class="e" style="visibility:hidden" tabindex="-1" aria-hidden="true"></button>';
+ for(j=a;j<N;j++){var lv=lvl(L,j);cells+='<button class="'+(lv===null?'e':lv?'a'+lv:'')+'" data-d="'+j+'" aria-pressed="'+(selDay===j)+'" aria-label="'+dstr(j)+'"></button>'}
+ var dl2='';if(selDay!==null){var sd=0,dd=0,ch='';L.forEach(function(k){if(M[k].s[selDay]){sd++;if(M[k].d[selDay])dd++;ch+='<span class="chip'+(M[k].d[selDay]?'':' q')+'">'+HBS[k][0].toUpperCase()+(M[k].d[selDay]?' ✓':' –')+'</span>'}});
+  dl2='<p class="k" style="margin:10px 0 4px">'+dstr(selDay)+(sd?' · '+dd+' OF '+sd+' DONE':' · NOTHING SCHEDULED')+'</p>'+ch+'<p class="k" style="margin:4px 0 0">OPEN IN TODAY ›</p>'}
+ h+='<div class="cardm"><span class="k">HEATMAP · TAP A DAY</span><div class="hmw" style="margin-top:8px;--cs:'+cs+'"><div class="hml"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div><div class="hm">'+cells+'</div></div><p class="k" style="margin:8px 0 0">NONE · SOME · MOST · ALL · HOLLOW = NOT SCHEDULED</p>'+dl2+'</div>';
+ var bal='';if(af==='ALL'){['FITNESS','STUDY','MIND'].forEach(function(n){var kk=ks().filter(function(k){return HBS[k][1]===n}),x=rate(kk,a,N);bal+='<div class="hb"><span>'+n+'</span><span class="tr"><i style="width:'+Math.round((x||0)*100)+'%"></i></span><b>'+pct(x)+'</b></div>'})}
+ else L.forEach(function(k){var x=rate([k],a,N);bal+='<div class="hb"><span>'+HBS[k][0]+'</span><span class="tr"><i style="width:'+Math.round((x||0)*100)+'%"></i></span><b>'+pct(x)+'</b></div>'});
+ h+='<div class="cardm"><span class="k">'+(af==='ALL'?'AREA BALANCE':af+' HABITS')+'</span>'+bal+'</div>';
+ var dw=[1,2,3,4,5,6,0].map(function(d){return rate(L,a,N,d)}),mx=-1,mn=2,mi=0,ni=0;dw.forEach(function(x,q){if(x===null)return;if(x>mx){mx=x;mi=q}if(x<mn){mn=x;ni=q}});
+ h+='<div class="cardm"><span class="k">WEEKDAY PATTERN</span><div class="cols">'+dw.map(function(x,q){return '<div class="'+(q===mi?'mx':q===ni?'mn':'')+'" title="'+pct(x)+'"><i style="height:'+Math.round((x||0)*54+2)+'px" role="img" aria-label="'+['MON','TUE','WED','THU','FRI','SAT','SUN'][q]+' '+pct(x)+'"></i>'+['M','T','W','T','F','S','S'][q]+'</div>'}).join('')+'</div></div>';
+ var hl='';L.forEach(function(k){var sp='';for(var w=0;w<8;w++){var x=rate([k],N-7*(8-w),N-7*(7-w));sp+='<i style="height:'+Math.round((x||0)*20+2)+'px"></i>'}
+  hl+='<div class="hr"><div class="n">'+HBS[k][0]+'<small>'+HBS[k][1]+' · '+streak(k)[0]+' DAY STREAK</small></div><span class="spark" role="img" aria-label="Last 8 weeks">'+sp+'</span><b>'+pct(rate([k],a,N))+'</b></div>'});
+ h+='<div class="cardm"><span class="k">HABITS · 8 WEEK TREND</span>'+hl+'</div>';
+ var names=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'],txt;
+ if(mx-mn>=.15)txt='Your steadiest day is '+names[mi]+' ('+pct(mx)+'). '+names[ni]+' is softest ('+pct(mn)+'). Try a lighter plan on '+names[ni]+'.';
+ else txt='Your rhythm is even across the week. Keep the plan as it is.';
+ h+='<div class="ins">'+txt+'</div>';
+ $('#mbody').innerHTML=h}
+function rMF(){$('#af').innerHTML='<div class="seg" style="display:flex;flex-wrap:wrap">'+['ALL','FITNESS','STUDY','MIND'].map(function(n){return '<button data-af="'+n+'" aria-pressed="'+(af===n)+'" style="flex:1">'+n+'</button>'}).join('')+'</div>';
+ $$('#rg button').forEach(function(b){b.setAttribute('aria-pressed',String(+b.dataset.r===rg))})}
+$('#mp').addEventListener('click',function(e){var b;
+ if(b=e.target.closest('[data-r]')){rg=+b.dataset.r;selDay=null}
+ else if(b=e.target.closest('[data-af]')){af=b.dataset.af;selDay=null}
+ else if(b=e.target.closest('[data-d]')){selDay=selDay===+b.dataset.d?null:+b.dataset.d}
+ else return;rMF();rM()});
+document.addEventListener('click',function(e){if(e.target.closest('[data-tog="rest"]')){setTimeout(rM,0)}});
+
+/* ---------- Splash demos ---------- */
+$$('.ph .wl').forEach(function(w){w.innerHTML=bars(H)});
+$$('[data-sp]').forEach(function(p){p.addEventListener('click',function(){p.classList.remove('go');void p.offsetWidth;p.classList.add('go')})});
+
+apply();render();rMF();rM();
+})();
+</script>
+
+</body></html>

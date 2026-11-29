@@ -1,0 +1,104 @@
+export type AreaColor = 'sage' | 'blue' | 'sand' | 'rose' | 'violet' | 'teal'
+export type AccentColor = 'blue' | 'lavender' | 'rose' | 'teal' | 'sand'
+
+export type Area = {
+  id: string
+  name: string
+  color: AreaColor
+  position: number
+  archivedAt?: string
+  updatedAt?: number
+}
+
+export type HabitSchedule =
+  | { type: 'daily' }
+  | { type: 'days'; days: number[] }
+  | { type: 'weekly'; count: number }
+  | { type: 'none' }
+
+export type HabitTarget =
+  | { kind: 'minimum'; min: number }
+  | { kind: 'range'; min: number; max: number }
+
+export type Habit = {
+  id: string
+  areaId: string
+  name: string
+  tracking: 'check' | 'number'
+  unit: string
+  target: HabitTarget | null
+  schedule: HabitSchedule
+  startsOn: string
+  note: string
+  position: number
+  archivedAt?: string
+  updatedAt?: number
+}
+
+export type HabitLog = {
+  id: string
+  habitId: string
+  areaId: string
+  date: string
+  value: true | number
+  note: string
+  createdAt: number
+  updatedAt: number
+  taskTitle?: string
+}
+
+export type TrackingTask = {
+  id: string
+  areaId: string
+  habitId: string
+  date: string
+  title: string
+  completedAt?: number
+  value?: true | number
+  note?: string
+  createdAt: number
+  updatedAt?: number
+}
+
+export type HabitSkip = {
+  id: string
+  habitId: string
+  date: string
+  updatedAt: number
+}
+
+export type AreaDayNote = {
+  id: string
+  areaId: string
+  date: string
+  content: string
+  updatedAt?: number
+}
+
+export type SyncTombstone = {
+  id: string
+  collection: 'logs' | 'tasks' | 'skips'
+  key: string
+  deletedAt: number
+}
+
+export type SyncSnapshot = Pick<AppData, 'areas' | 'habits' | 'logs' | 'tasks' | 'skips' | 'areaNotes'> & {
+  tombstones: SyncTombstone[]
+}
+
+export type AppSettings = {
+  id: 'app'
+  theme: 'system' | 'light' | 'dark'
+  accent: AccentColor
+  setupComplete: boolean
+}
+
+export type AppData = {
+  areas: Area[]
+  habits: Habit[]
+  logs: HabitLog[]
+  tasks: TrackingTask[]
+  skips: HabitSkip[]
+  areaNotes: AreaDayNote[]
+  settings: AppSettings
+}
