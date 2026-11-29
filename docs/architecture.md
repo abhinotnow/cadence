@@ -1,6 +1,6 @@
 # Architecture overview
 
-Cadence is a client-side PWA. IndexedDB is the local source of truth and the app works without an account. When Supabase is configured, email-code sign-in enables explicit two-way sync through a per-user Postgres snapshot. The static app does not use a service-role key or a custom server API.
+Cadence is a local-first PWA. IndexedDB is the working source of truth, with no account or sync requirement. Supabase access remains only for a user-triggered migration from an older Cadence account snapshot. The static app does not use a service-role key or a custom server API.
 
 ## Record flow
 
@@ -13,8 +13,10 @@ Area → Habit definition → dated HabitLog
           direct log ────────────┘
         ↓
 src/data/database.ts → IndexedDB → AppData → Today and derived Metrics
-                             ↕ Sync now (optional)
-                    src/data/sync.ts → Supabase snapshot
+                             ↓
+        encrypted .cadence backup ↔ user-directed import
+                             ↓ (legacy migration only)
+                    Supabase snapshot
 ```
 
 A tracking task points to an area and date and may optionally link to a habit. Plain tasks remain in Today and never enter Metrics. Completing a habit-linked task contributes to that habit's history. Direct logging creates a habit record without a task. A log's presence is the completion state; there is no separate negative log or completion flag.
@@ -37,7 +39,7 @@ Absence of a log is interpreted from the schedule. Daily and selected-day habits
 - `src/data/database.ts` owns IndexedDB setup, reads, writes, deletes, and setup completion. UI components do not construct database transactions.
 - `src/data/vault.ts` encrypts version 1 `.cadence` snapshots with PBKDF2-SHA-256 and AES-256-GCM using Web Crypto. The file includes a stable vault ID, records, settings and deletion tombstones. A different vault requires explicit replacement; same-vault conflicts are shown before apply, and import is gated on downloading a pre-import backup.
 - `src/data/supabase.ts` creates a client only when the public project URL and publishable key are configured.
-- `src/data/sync.ts` merges local and remote records by stable IDs or their unique habit/date keys. Record timestamps choose the latest edit; tombstones propagate log and task deletion. Revision checks protect against simultaneous sync writes.
+- `src/data/sync.ts` is called only by the explicit legacy migration action. It merges local and old remote records by stable IDs or their unique habit/date keys, carries deletion tombstones, then creates an encrypted local backup. It is not connected to app edits, foregrounding, or Realtime.
 - `src/domain/dates.ts` contains local calendar-date helpers. Date keys use `YYYY-MM-DD` and avoid UTC shifting a user's selected day.
 - `src/domain/metrics.ts` derives reporting windows, per-habit consistency, target counts, and chart ranges from stored logs. It does not persist derived values.
 - `src/App.tsx` composes setup, Today, Metrics, and Manage. User actions save through the data module, refresh the loaded records, and update the relevant screen.
@@ -51,7 +53,7 @@ Absence of a log is interpreted from the schedule. Daily and selected-day habits
 - **Stable measure per history:** after a habit has logs, its tracking mode and unit are locked. The user can rename the habit or create a new one when the measure changes.
 - **No negative log records:** a scheduled date without a log is derived from schedule and start date. This describes the record without treating absence as failure.
 - **No composite area score:** area metrics list habits separately because their units and meanings differ.
-- **Local-first storage:** IndexedDB remains the working store on each device. Encrypted vault files support manual backup and transfer. Optional Supabase account sync is still present temporarily for existing users and will be retired after a clear migration path is available.
+- **Local-first storage:** IndexedDB remains the working store on each device. Encrypted vault files support manual backup and transfer. Supabase is available only as a one-time user-initiated migration path for older snapshots.
 - **Preserve the current database:** upgrades keep using `cadence-habits`; schema changes are additive. The app does not clear existing stores on startup.
 
 ## Current limits

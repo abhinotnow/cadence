@@ -5,8 +5,8 @@ import {
 } from 'lucide-react'
 import type { User } from '@supabase/supabase-js'
 import {
-  completeSetup, deleteLog, deleteTask, getLastSyncedAt, loadAppData, newId,
-  deleteHabitSkip, LOCAL_DATA_CHANGE_EVENT, saveArea, saveAreaNote, saveHabit, saveLog, saveSettings, saveTask,
+  completeSetup, deleteLog, deleteTask, loadAppData, newId,
+  deleteHabitSkip, saveArea, saveAreaNote, saveHabit, saveLog, saveSettings, saveTask,
   applyVaultSnapshot, loadVaultSnapshot,
 } from './data/database'
 import { decryptVault, downloadVault, encryptVault } from './data/vault'
@@ -79,34 +79,26 @@ export default function App() {
   const [authReady, setAuthReady] = useState(!cloudSyncConfigured)
   const [syncing, setSyncing] = useState(false)
   const [syncError, setSyncError] = useState('')
-  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null)
-  const autoSyncFor = useRef('')
   const syncQueue = useRef<Promise<void>>(Promise.resolve())
-  const autoSyncTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const lastSyncedRevision = useRef(0)
 
   const refresh = async () => {
     try { setData(await loadAppData()); setError('') }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not open your local tracker data.') }
   }
 
-  const performSync = (userId: string, silent = false) => {
+  const performSync = (userId: string) => {
     const run = async () => {
       if (!supabase) return
       setSyncing(true)
       setSyncError('')
-      if (!silent) setMessage('')
+      setMessage('')
       try {
-        const revision = await syncUserData(supabase, userId)
-        lastSyncedRevision.current = Math.max(lastSyncedRevision.current, revision)
-        setLastSyncedAt(await getLastSyncedAt())
+        await syncUserData(supabase, userId)
         await refresh()
-        if (!silent) setMessage('Synced with your account')
-        else setMessage((current) => current.startsWith('Automatic sync failed') ? '' : current)
+        setMessage('Legacy account records are now on this device')
       } catch (cause) {
-        const text = cause instanceof Error ? cause.message : 'Sync could not finish. Your local data is unchanged.'
+        const text = cause instanceof Error ? cause.message : 'Legacy account data could not be loaded. Your local data is unchanged.'
         setSyncError(text)
-        if (silent) setMessage('Automatic sync failed. Open Manage → Account & sync to retry.')
         throw cause
       } finally {
         setSyncing(false)
@@ -115,6 +107,14 @@ export default function App() {
     const queued = syncQueue.current.then(run)
     syncQueue.current = queued.catch(() => undefined)
     return queued
+  }
+
+  const migrateLegacyAccount = async (passphrase: string) => {
+    if (!user || !supabase) throw new Error('Sign in to the existing account first.')
+    await performSync(user.id)
+    const encrypted = await encryptVault(await loadVaultSnapshot(), passphrase)
+    downloadVault(encrypted, `cadence-account-migration-${todayKey(data?.settings.dayBoundaryHour)}.cadence`)
+    setMessage('Legacy records are on this device and an encrypted backup was downloaded')
   }
 
   useEffect(() => { void refresh() }, [])
@@ -131,59 +131,6 @@ export default function App() {
     })
     return () => { active = false; subscription.unsubscribe() }
   }, [])
-  useEffect(() => { void getLastSyncedAt().then(setLastSyncedAt).catch(() => undefined) }, [])
-  useEffect(() => {
-    if (!user) { autoSyncFor.current = ''; return }
-    if (!data || autoSyncFor.current === user.id) return
-    autoSyncFor.current = user.id
-    lastSyncedRevision.current = 0
-    void performSync(user.id, true).catch(() => undefined)
-  }, [Boolean(data), user?.id])
-  useEffect(() => {
-    const client = supabase
-    if (!client || !user) return
-    let pendingRevision = 0
-    let pullTimer: ReturnType<typeof setTimeout> | null = null
-    const onSnapshotChange = (payload: { new: Record<string, unknown> }) => {
-      pendingRevision = Math.max(pendingRevision, Number(payload.new.revision) || 0)
-      if (pullTimer) clearTimeout(pullTimer)
-      pullTimer = setTimeout(() => {
-        pullTimer = null
-        if (pendingRevision > lastSyncedRevision.current && navigator.onLine) void performSync(user.id, true).catch(() => undefined)
-      }, 500)
-    }
-    const channel = client.channel(`cadence-snapshot-${user.id}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'cadence_snapshots', filter: `user_id=eq.${user.id}` }, onSnapshotChange)
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'cadence_snapshots', filter: `user_id=eq.${user.id}` }, onSnapshotChange)
-      .subscribe()
-    return () => {
-      if (pullTimer) clearTimeout(pullTimer)
-      void client.removeChannel(channel)
-    }
-  }, [user?.id])
-  useEffect(() => {
-    if (!user) return
-    const queueSync = () => {
-      if (autoSyncTimer.current) clearTimeout(autoSyncTimer.current)
-      autoSyncTimer.current = setTimeout(() => {
-        autoSyncTimer.current = null
-        if (document.visibilityState === 'visible' && navigator.onLine) void performSync(user.id, true).catch(() => undefined)
-      }, 800)
-    }
-    const onForeground = () => { if (document.visibilityState === 'visible') queueSync() }
-    window.addEventListener(LOCAL_DATA_CHANGE_EVENT, queueSync)
-    window.addEventListener('focus', onForeground)
-    window.addEventListener('online', onForeground)
-    document.addEventListener('visibilitychange', onForeground)
-    return () => {
-      window.removeEventListener(LOCAL_DATA_CHANGE_EVENT, queueSync)
-      window.removeEventListener('focus', onForeground)
-      window.removeEventListener('online', onForeground)
-      document.removeEventListener('visibilitychange', onForeground)
-      if (autoSyncTimer.current) clearTimeout(autoSyncTimer.current)
-      autoSyncTimer.current = null
-    }
-  }, [user?.id])
   useAppearance(data?.settings.theme ?? 'system', data?.settings.accent ?? 'blue', data?.settings.motion ?? 'calm')
 
   const persistLog = async (habit: Habit, value: true | number, note: string, date = selectedDate) => {
@@ -236,7 +183,7 @@ export default function App() {
 
   if (!data) return <main className="system-screen"><span className="loading loading-spinner loading-sm" aria-label="Loading Cadence" /></main>
   if (error) return <main className="system-screen"><h1>Cadence could not open</h1><p>{error}</p><button className="btn" onClick={() => void refresh()}>Try again</button></main>
-  if (!data.settings.setupComplete) return <SetupScreen user={user} authReady={authReady} syncing={syncing} syncError={syncError} syncMessage={message} onSync={() => user && void performSync(user.id).catch(() => undefined)} onComplete={async (areas, habits) => { await completeSetup(areas, habits); await refresh(); if (user) await performSync(user.id) }} />
+  if (!data.settings.setupComplete) return <SetupScreen onComplete={async (areas, habits) => { await completeSetup(areas, habits); await refresh() }} />
 
   const activeAreas = data.areas.filter((area) => !area.archivedAt || data.logs.some((log) => log.areaId === area.id) || data.tasks.some((task) => task.areaId === area.id && task.completedAt))
   const nav = [
@@ -256,7 +203,7 @@ export default function App() {
       <main className="page-content">
         {page === 'today' && <TodayPage data={data} selectedDate={selectedDate} setSelectedDate={setSelectedDate} onLog={persistLog} onToggle={toggleCheck} onCreateHabit={createHabit} onCreateTask={createTask} onCompleteTask={completeTask} onUncompleteTask={uncompleteTask} onUpdateTask={async (task, title) => { await saveTask({ ...task, title, updatedAt: Date.now() }); await refresh() }} onRestoreSkip={restoreSkippedHabit} onDeleteTask={async (task) => { await deleteTask(task.id); await refresh() }} onSaveAreaNote={async (areaId, content) => { await saveAreaNote({ id: `${areaId}:${selectedDate}`, areaId, date: selectedDate, content }); await refresh() }} />}
         {page === 'metrics' && <MetricsPage areas={activeAreas} habits={data.habits} logs={data.logs} tasks={data.tasks} dayBoundaryHour={data.settings.dayBoundaryHour} period={period} setPeriod={setPeriod} onViewDate={(date) => { setSelectedDate(date); setPage('today') }} />}
-        {page === 'manage' && <ManagePage data={data} onRefresh={refresh} onAddArea={addArea} onSettings={updateSettings} onMessage={setMessage} user={user} authReady={authReady} syncing={syncing} syncError={syncError} lastSyncedAt={lastSyncedAt} onSync={() => user && void performSync(user.id).catch(() => undefined)} />}
+        {page === 'manage' && <ManagePage data={data} onRefresh={refresh} onAddArea={addArea} onSettings={updateSettings} onMessage={setMessage} user={user} authReady={authReady} syncing={syncing} syncError={syncError} onMigrate={migrateLegacyAccount} />}
       </main>
       {message && <div className="status-message" role="status"><span>{message}</span><button aria-label="Dismiss" onClick={() => setMessage('')}><X size={14} /></button></div>}
     </div>
@@ -264,7 +211,7 @@ export default function App() {
   </div>
 }
 
-function SetupScreen({ onComplete, user, authReady, syncing, syncError, syncMessage, onSync }: { onComplete: (areas: Area[], habits: Habit[]) => Promise<void>; user: User | null; authReady: boolean; syncing: boolean; syncError: string; syncMessage: string; onSync: () => void }) {
+function SetupScreen({ onComplete }: { onComplete: (areas: Area[], habits: Habit[]) => Promise<void> }) {
   const [step, setStep] = useState<'areas' | 'habits'>('areas')
   const [selected, setSelected] = useState<string[]>([])
   const [customName, setCustomName] = useState('')
@@ -290,7 +237,6 @@ function SetupScreen({ onComplete, user, authReady, syncing, syncError, syncMess
         <form className="setup-custom" onSubmit={(event) => { event.preventDefault(); const name = customName.trim(); if (name && ![...STARTER_AREAS, ...selected].some((item) => item.toLowerCase() === name.toLowerCase())) setSelected((items) => [...items, name]); setCustomName('') }}><Plus size={16} /><input className="input input-sm" value={customName} onChange={(event) => setCustomName(event.target.value)} placeholder="Add another area" aria-label="Add another area" /><button type="submit" className="btn btn-ghost btn-sm" disabled={!customName.trim()}>Add</button></form>
       </section>
       <div className="setup-actions"><button className="btn btn-primary" onClick={continueSetup}>Continue<ChevronRight size={16} /></button><button className="btn btn-ghost btn-sm" onClick={() => { setAreas([]); setStep('habits') }}>Start with no areas</button></div>
-      <section className="setup-sync"><h2>Using Cadence on another device?</h2>{!authReady ? <span className="loading loading-spinner loading-xs" aria-label="Checking account" /> : user ? <><p>Signed in as {user.email}</p><button className="btn btn-ghost btn-sm" onClick={onSync} disabled={syncing}>{syncing ? 'Syncing…' : 'Sync now'}</button></> : cloudSyncConfigured ? <EmailCodeForm compact /> : <p>Your local tracker is ready. Account sync will be available after setup.</p>}{syncMessage && <p className="account-feedback" role="status">{syncMessage}</p>}{syncError && <p className="form-error" role="alert">{syncError}</p>}</section>
     </> : <>
       <section className="setup-habits"><div className="setup-area-tabs">{areas.map((area) => <button key={area.id} className={`setup-area-tab ${activeArea === area.id ? 'selected' : ''}`} onClick={() => setActiveArea(area.id)}><IconMark color={area.color} />{area.name}</button>)}</div>
         {areas.length > 0 && <div className="setup-first-habit">{habits.filter((habit) => habit.areaId === activeArea).map((habit) => <SwipeReveal key={habit.id} action="Remove" tone="danger" onAction={() => setHabits((items) => items.filter((item) => item.id !== habit.id))}><div className="simple-list-row"><Check size={15} /><span>{habit.name}</span><small>{habit.tracking === 'check' ? 'Done / not done' : habit.unit}</small><button className="icon-button setup-remove" aria-label={`Remove ${habit.name}`} onClick={() => setHabits((items) => items.filter((item) => item.id !== habit.id))}><X size={15} /></button></div></SwipeReveal>)}{addingHabit ? <HabitEditor areaId={activeArea} position={habits.filter((habit) => habit.areaId === activeArea).length} onSave={(habit) => { setHabits((items) => [...items, habit]); setAddingHabit(false) }} onCancel={() => setAddingHabit(false)} submitLabel="Add habit" /> : <button className="btn btn-ghost btn-sm" onClick={() => setAddingHabit(true)}><Plus size={15} />Add a habit</button>}</div>}
@@ -639,7 +585,7 @@ function EmailCodeForm({ compact = false }: { compact?: boolean }) {
     try {
       const { error: authError } = await supabase.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: 'email' })
       if (authError) throw authError
-      setFeedback('Signed in. Syncing your Cadence data…')
+      setFeedback('Signed in. Return to Manage to run the one-time account migration.')
     } catch (cause) { setFormError(cause instanceof Error ? cause.message : 'That code could not be verified.') }
     finally { setBusy(false) }
   }
@@ -659,17 +605,31 @@ function EmailCodeForm({ compact = false }: { compact?: boolean }) {
   </div>
 }
 
-function AccountSection({ user, authReady, syncing, syncError, lastSyncedAt, onSync }: { user: User | null; authReady: boolean; syncing: boolean; syncError: string; lastSyncedAt: number | null; onSync: () => void }) {
-  return <section className="manage-section account-section"><div className="section-heading"><div><h2>Account &amp; sync</h2><p>Use the same account on your phone and laptop.</p></div></div>
-    {!cloudSyncConfigured ? <p className="account-unavailable">Your data is saved on this device. Cloud sync needs a one-time service setup.</p> : !authReady ? <div className="storage-status"><span className="loading loading-spinner loading-xs" />Checking account…</div> : user ? <>
-      <div className="account-signed-in"><span><strong>{user.email}</strong><small>{lastSyncedAt ? `Last synced ${new Date(lastSyncedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}` : 'Not synced yet'}</small></span><button className="btn btn-ghost btn-sm" onClick={onSync} disabled={syncing}>{syncing ? 'Syncing…' : 'Sync now'}</button></div>
+function AccountSection({ user, authReady, syncing, syncError, onMigrate }: { user: User | null; authReady: boolean; syncing: boolean; syncError: string; onMigrate: (passphrase: string) => Promise<void> }) {
+  const [passphrase, setPassphrase] = useState('')
+  const [confirmation, setConfirmation] = useState('')
+  const [error, setError] = useState('')
+  const [complete, setComplete] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const migrate = async () => {
+    setBusy(true); setError(''); setComplete(false)
+    try { await onMigrate(passphrase); setPassphrase(''); setConfirmation(''); setComplete(true) }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not migrate the account snapshot.') }
+    finally { setBusy(false) }
+  }
+  return <section className="manage-section account-section"><div className="section-heading"><div><h2>Existing account data</h2><p>Use this one-time path to bring an older Supabase snapshot onto this device.</p></div></div>
+    {!cloudSyncConfigured ? <p className="account-unavailable">This build has no legacy account connection. Existing data on this device is preserved; use the encrypted backup controls above.</p> : !authReady ? <div className="storage-status"><span className="loading loading-spinner loading-xs" />Checking for an existing account…</div> : user ? <>
+      <p className="account-auth-email">Signed in as <strong>{user.email}</strong>. Cadence no longer syncs automatically. This action merges the legacy snapshot here, then downloads an encrypted backup.</p>
+      <div className="vault-fields"><label className="field"><span>Backup passphrase</span><input className="input input-sm" type="password" autoComplete="new-password" value={passphrase} onChange={(event) => setPassphrase(event.target.value)} /></label><label className="field"><span>Confirm passphrase</span><input className="input input-sm" type="password" autoComplete="new-password" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} /></label></div>
+      <button className="btn btn-primary btn-sm" type="button" disabled={busy || syncing || passphrase.length < 10 || passphrase !== confirmation} onClick={() => void migrate()}>{busy || syncing ? 'Preparing backup…' : 'Load account data and download backup'}</button>
+      {complete && <p className="account-feedback" role="status">The encrypted migration backup is ready. Save it somewhere safe.</p>}
+      {error && <p className="form-error" role="alert">{error}</p>}{syncError && <p className="form-error" role="alert">{syncError}</p>}
       <button className="account-sign-out" onClick={() => { void supabase?.auth.signOut() }}>Sign out on this device</button>
-      {syncError && <p className="form-error" role="alert">{syncError}</p>}
-    </> : <EmailCodeForm />}
+    </> : <><p className="account-auth-email">Sign in only if you used account sync in an older Cadence build and need to fetch its latest snapshot.</p><EmailCodeForm /></>}
   </section>
 }
 
-function ManagePage({ data, onRefresh, onAddArea, onSettings, onMessage, user, authReady, syncing, syncError, lastSyncedAt, onSync }: { data: AppData; onRefresh: () => Promise<void>; onAddArea: (name: string) => Promise<void>; onSettings: (patch: Partial<AppSettings>) => void; onMessage: (message: string) => void; user: User | null; authReady: boolean; syncing: boolean; syncError: string; lastSyncedAt: number | null; onSync: () => void }) {
+function ManagePage({ data, onRefresh, onAddArea, onSettings, onMessage, user, authReady, syncing, syncError, onMigrate }: { data: AppData; onRefresh: () => Promise<void>; onAddArea: (name: string) => Promise<void>; onSettings: (patch: Partial<AppSettings>) => void; onMessage: (message: string) => void; user: User | null; authReady: boolean; syncing: boolean; syncError: string; onMigrate: (passphrase: string) => Promise<void> }) {
   const [areaName, setAreaName] = useState('')
   const [editingArea, setEditingArea] = useState<string | null>(null)
   const [addingHabitTo, setAddingHabitTo] = useState<string | null>(null)
@@ -705,7 +665,7 @@ function ManagePage({ data, onRefresh, onAddArea, onSettings, onMessage, user, a
       <div className="storage-status"><span className="local-indicator" />Saved on this device<span className="storage-separator">·</span>Works offline</div>
     </section>
     <VaultSection onRefresh={onRefresh} onMessage={onMessage} />
-    <AccountSection user={user} authReady={authReady} syncing={syncing} syncError={syncError} lastSyncedAt={lastSyncedAt} onSync={onSync} />
+    <AccountSection user={user} authReady={authReady} syncing={syncing} syncError={syncError} onMigrate={onMigrate} />
   </>
 }
 
