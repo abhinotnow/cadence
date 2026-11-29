@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { Agentation } from 'agentation'
 import App from './App'
 import './index.css'
+import './cadence-final.css'
 
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

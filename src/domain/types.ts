@@ -2,10 +2,12 @@ export type AreaColor = 'sage' | 'blue' | 'sand' | 'rose' | 'violet' | 'teal'
 export type AccentColor = 'orange' | 'blue' | 'lavender' | 'rose' | 'teal' | 'sand'
 export type MotionPreference = 'off' | 'calm' | 'lively'
 export type TodayView = 'list' | 'cards' | 'deck'
+export type SplashPreference = 'off' | 'quick' | 'full'
 
 export type LocalReminder = {
   id: string
   title: string
+  position?: number
   hour: number
   minute: number
   enabled: boolean
@@ -63,6 +65,9 @@ export type TrackingTask = {
   habitId?: string
   date: string
   title: string
+  position?: number
+  time?: string
+  repeatRule?: { type: 'daily' } | { type: 'weekdays' } | { type: 'days'; days: number[] }
   completedAt?: number
   value?: true | number
   note?: string
@@ -107,6 +112,12 @@ export type AppSettings = {
   notificationsEnabled: boolean
   reminders: LocalReminder[]
   todayView: TodayView
+  celebrationsEnabled?: boolean
+  splashScreen?: SplashPreference
+  noteSoundsEnabled?: boolean
+  restDayEnabled?: boolean
+  restDayWeekday?: number
+  weekStartsOn?: number
   demoMode?: boolean
   vaultId?: string
 }
@@ -124,6 +135,6 @@ export type AppData = {
 export type VaultSnapshot = Pick<AppData, 'areas' | 'habits' | 'logs' | 'tasks' | 'skips' | 'areaNotes'> & {
   vaultId: string
   exportedAt: number
-  settings: Pick<AppSettings, 'theme' | 'accent' | 'setupComplete'> & Partial<Pick<AppSettings, 'motion' | 'hapticsEnabled' | 'dayBoundaryHour' | 'notificationsEnabled' | 'reminders' | 'todayView' | 'demoMode'>>
+  settings: Pick<AppSettings, 'theme' | 'accent' | 'setupComplete'> & Partial<Pick<AppSettings, 'motion' | 'hapticsEnabled' | 'dayBoundaryHour' | 'notificationsEnabled' | 'reminders' | 'todayView' | 'demoMode' | 'celebrationsEnabled' | 'splashScreen' | 'noteSoundsEnabled' | 'restDayEnabled' | 'restDayWeekday' | 'weekStartsOn'>>
   tombstones: SyncTombstone[]
 }

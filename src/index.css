@@ -139,6 +139,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 ::-webkit-scrollbar-track { background: var(--color-base-100); }
 input, textarea { caret-color: var(--color-primary); }
 
+
 /* Touch-first refinements: comfortable reading and clear pressed states. */
 @media (hover: none) {
   button, a, select, input { -webkit-tap-highlight-color: transparent; }

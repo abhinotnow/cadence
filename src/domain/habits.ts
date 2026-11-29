@@ -8,9 +8,9 @@ export function isHabitScheduledOn(habit: Habit, date: string): boolean {
   return false
 }
 
-export function weekStart(date: string): string {
+export function weekStart(date: string, startsOn = 1): string {
   const weekday = dateFromKey(date).getDay()
-  return shiftDate(date, -((weekday + 6) % 7))
+  return shiftDate(date, -((weekday - startsOn + 7) % 7))
 }
 
 export function habitTargetMet(habit: Habit, value: true | number): boolean | null {

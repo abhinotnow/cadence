@@ -110,8 +110,8 @@ export async function loadAppData(): Promise<AppData> {
     readStore<AreaDayNote>('areaNotes'),
     readStore<AppSettings>('settings'),
   ])
-  let settings: AppSettings = settingsRows[0] ?? { id: 'app', theme: 'light', accent: 'orange', setupComplete: false, motion: 'calm', hapticsEnabled: true, dayBoundaryHour: 4, notificationsEnabled: false, reminders: [], todayView: 'list' }
-  settings = { ...settings, motion: settings.motion ?? 'calm', hapticsEnabled: settings.hapticsEnabled ?? true, dayBoundaryHour: settings.dayBoundaryHour ?? 4, notificationsEnabled: settings.notificationsEnabled ?? false, reminders: settings.reminders ?? [], todayView: settings.todayView ?? 'list' }
+  let settings: AppSettings = settingsRows[0] ?? { id: 'app', theme: 'system', accent: 'orange', setupComplete: false, motion: 'calm', hapticsEnabled: true, dayBoundaryHour: 4, notificationsEnabled: false, reminders: [], todayView: 'list' }
+  settings = { ...settings, motion: settings.motion ?? 'calm', hapticsEnabled: settings.hapticsEnabled ?? true, dayBoundaryHour: settings.dayBoundaryHour ?? 4, notificationsEnabled: settings.notificationsEnabled ?? false, reminders: settings.reminders ?? [], todayView: settings.todayView ?? 'list', celebrationsEnabled: settings.celebrationsEnabled ?? true, splashScreen: settings.splashScreen ?? 'quick', noteSoundsEnabled: settings.noteSoundsEnabled ?? false, restDayEnabled: settings.restDayEnabled ?? false, restDayWeekday: settings.restDayWeekday ?? 0, weekStartsOn: settings.weekStartsOn ?? 1 }
   if (!settings.vaultId) {
     settings = { ...settings, vaultId: makeId() }
     await put('settings', settings)
@@ -201,7 +201,7 @@ export async function loadSyncSnapshot(): Promise<SyncSnapshot> {
 export async function loadVaultSnapshot(): Promise<VaultSnapshot> {
   const data = await loadAppData()
   const tombstones = await readStore<SyncSnapshot['tombstones'][number]>('syncTombstones')
-  return { vaultId: data.settings.vaultId!, exportedAt: Date.now(), settings: { theme: data.settings.theme, accent: data.settings.accent, setupComplete: data.settings.setupComplete, motion: data.settings.motion, hapticsEnabled: data.settings.hapticsEnabled, dayBoundaryHour: data.settings.dayBoundaryHour, notificationsEnabled: data.settings.notificationsEnabled, reminders: data.settings.reminders, todayView: data.settings.todayView, demoMode: data.settings.demoMode }, areas: data.areas, habits: data.habits, logs: data.logs, tasks: data.tasks, skips: data.skips, areaNotes: data.areaNotes, tombstones }
+  return { vaultId: data.settings.vaultId!, exportedAt: Date.now(), settings: { theme: data.settings.theme, accent: data.settings.accent, setupComplete: data.settings.setupComplete, motion: data.settings.motion, hapticsEnabled: data.settings.hapticsEnabled, dayBoundaryHour: data.settings.dayBoundaryHour, notificationsEnabled: data.settings.notificationsEnabled, reminders: data.settings.reminders, todayView: data.settings.todayView, demoMode: data.settings.demoMode, celebrationsEnabled: data.settings.celebrationsEnabled, splashScreen: data.settings.splashScreen, noteSoundsEnabled: data.settings.noteSoundsEnabled, restDayEnabled: data.settings.restDayEnabled, restDayWeekday: data.settings.restDayWeekday, weekStartsOn: data.settings.weekStartsOn }, areas: data.areas, habits: data.habits, logs: data.logs, tasks: data.tasks, skips: data.skips, areaNotes: data.areaNotes, tombstones }
 }
 
 type VaultChoice = Record<string, 'local' | 'incoming'>
@@ -234,7 +234,7 @@ export async function applyVaultSnapshot(snapshot: VaultSnapshot, choices: Vault
   const liveLogs = logs.filter((item) => deletedAfter('logs', `${item.habitId}:${item.date}`) < item.updatedAt)
   const liveTasks = tasks.filter((item) => deletedAfter('tasks', item.id) < (item.updatedAt ?? item.createdAt))
   const liveSkips = skips.filter((item) => deletedAfter('skips', `${item.habitId}:${item.date}`) < item.updatedAt)
-  const settings = (await readStore<AppSettings>('settings'))[0] ?? { id: 'app' as const, theme: 'light' as const, accent: 'orange' as const, setupComplete: false }
+  const settings = (await readStore<AppSettings>('settings'))[0] ?? { id: 'app' as const, theme: 'system' as const, accent: 'orange' as const, setupComplete: false }
   const db = await openDatabase()
   const tx = db.transaction(['areas', 'habits', 'logs', 'tasks', 'habitSkips', 'areaNotes', 'syncTombstones', 'syncState', 'settings'], 'readwrite')
   const stores = ['areas', 'habits', 'logs', 'tasks', 'habitSkips', 'areaNotes', 'syncTombstones'] as const
@@ -249,13 +249,13 @@ export async function applyVaultSnapshot(snapshot: VaultSnapshot, choices: Vault
   for (const item of liveSkips) tx.objectStore('habitSkips').put(item)
   for (const item of areaNotes) tx.objectStore('areaNotes').put(item)
   for (const item of tombstones) tx.objectStore('syncTombstones').put(item)
-  tx.objectStore('settings').put({ ...settings, ...(replace ? snapshot.settings : {}), motion: replace ? snapshot.settings.motion ?? 'calm' : settings.motion, hapticsEnabled: replace ? snapshot.settings.hapticsEnabled ?? true : settings.hapticsEnabled, dayBoundaryHour: replace ? snapshot.settings.dayBoundaryHour ?? 4 : settings.dayBoundaryHour, notificationsEnabled: replace ? snapshot.settings.notificationsEnabled ?? false : settings.notificationsEnabled, reminders: replace ? snapshot.settings.reminders ?? [] : settings.reminders, todayView: replace ? snapshot.settings.todayView ?? 'list' : settings.todayView, demoMode: replace ? snapshot.settings.demoMode ?? false : settings.demoMode, vaultId: snapshot.vaultId, setupComplete: replace ? snapshot.settings.setupComplete : settings.setupComplete || areas.length > 0 || habits.length > 0 })
+  tx.objectStore('settings').put({ ...settings, ...(replace ? snapshot.settings : {}), motion: replace ? snapshot.settings.motion ?? 'calm' : settings.motion, hapticsEnabled: replace ? snapshot.settings.hapticsEnabled ?? true : settings.hapticsEnabled, dayBoundaryHour: replace ? snapshot.settings.dayBoundaryHour ?? 4 : settings.dayBoundaryHour, notificationsEnabled: replace ? snapshot.settings.notificationsEnabled ?? false : settings.notificationsEnabled, reminders: replace ? snapshot.settings.reminders ?? [] : settings.reminders, todayView: replace ? snapshot.settings.todayView ?? 'list' : settings.todayView, celebrationsEnabled: replace ? snapshot.settings.celebrationsEnabled ?? true : settings.celebrationsEnabled, splashScreen: replace ? snapshot.settings.splashScreen ?? 'quick' : settings.splashScreen, noteSoundsEnabled: replace ? snapshot.settings.noteSoundsEnabled ?? false : settings.noteSoundsEnabled, restDayEnabled: replace ? snapshot.settings.restDayEnabled ?? false : settings.restDayEnabled, restDayWeekday: replace ? snapshot.settings.restDayWeekday ?? 0 : settings.restDayWeekday, weekStartsOn: replace ? snapshot.settings.weekStartsOn ?? 1 : settings.weekStartsOn, demoMode: replace ? snapshot.settings.demoMode ?? false : settings.demoMode, vaultId: snapshot.vaultId, setupComplete: replace ? snapshot.settings.setupComplete : settings.setupComplete || areas.length > 0 || habits.length > 0 })
   await transactionDone(tx)
   notifyLocalDataChange()
 }
 
 export async function applySyncSnapshot(snapshot: SyncSnapshot): Promise<void> {
-  const settings = (await readStore<AppSettings>('settings'))[0] ?? { id: 'app', theme: 'light', accent: 'orange', setupComplete: false, motion: 'calm', hapticsEnabled: true, dayBoundaryHour: 4, notificationsEnabled: false, reminders: [] }
+  const settings = (await readStore<AppSettings>('settings'))[0] ?? { id: 'app', theme: 'system', accent: 'orange', setupComplete: false, motion: 'calm', hapticsEnabled: true, dayBoundaryHour: 4, notificationsEnabled: false, reminders: [] }
   const nextSettings = { ...settings, setupComplete: settings.setupComplete || snapshot.areas.length > 0 || snapshot.habits.length > 0 }
   const db = await openDatabase()
   const tx = db.transaction(['areas', 'habits', 'logs', 'tasks', 'habitSkips', 'areaNotes', 'syncTombstones', 'syncState', 'settings'], 'readwrite')
