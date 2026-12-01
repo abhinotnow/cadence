@@ -4,7 +4,7 @@
 
 A small, local-first habit tracker for finding a rhythm that works for you.
 
-**Try Cadence:** [Open the app](https://cadence-sigma-plum.vercel.app/) · [See the demo](./Cadence_Demo.html) · [Source](https://github.com/abhinotnow/cadence)
+**Try Cadence:** [Open the app](https://cadence-sigma-plum.vercel.app/) · [See the demo](https://cadence-sigma-plum.vercel.app/Cadence_Demo.html) · [Source](https://github.com/abhinotnow/cadence)
 
 ## What it does
 
