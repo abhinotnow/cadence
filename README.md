@@ -1,8 +1,4 @@
 <p align="center">
-  <img src="public/cadence-logo.png" alt="Cadence logo" width="96" />
-</p>
-
-<p align="center">
   <img src="public/cadence-banner.png" alt="Cadence: Find your rhythm. A calm daily planner that rewards showing up. Track habits, plan your day, and see your progress over time. No download. No account." width="800" />
 </p>
 
