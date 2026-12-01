@@ -1,30 +1,57 @@
-# Cadence
+<p align="center">
+  <img src="public/cadence-logo.png" alt="Cadence logo" width="96" />
+</p>
 
-A local-first daily tracker built with React, TypeScript, IndexedDB, and daisyUI.
+<p align="center">
+  <img src="public/cadence-banner.png" alt="Cadence: Find your rhythm. A calm daily planner that rewards showing up. Track habits, plan your day, and see your progress over time. No download. No account." width="800" />
+</p>
 
-## Run locally
+A small, local-first habit tracker for finding a rhythm that works for you.
+
+**Try Cadence:** [Open the app](https://cadence-sigma-plum.vercel.app/) · [See the demo](./Cadence_Demo.html) · [Source](https://github.com/abhinotnow/cadence)
+
+## What it does
+
+- Track check-in or numeric habits, with optional targets.
+- Plan everyday tasks and link them to habits when you want them included in your history.
+- Work through your day in List, Cards, or Deck view.
+- Review habit history and progress in Metrics.
+- Customize the look, motion, and daily setup.
+- Export an encrypted backup or move it to another device.
+
+Your data is stored on your device and Cadence works offline. No account is needed. Proper optional sync across devices is coming soon; for now, backups can be transferred manually. If you used an older account-based Cadence, Settings includes a one-time import for that data.
+
+## Install
+
+Install Cadence from its live link. There’s no app store and no download.
+
+### iPhone
+
+1. Open the app in Safari.
+2. Tap **Share**, then **Add to Home Screen**.
+3. Tap **Add**. Cadence opens full screen like an app.
+
+### Android
+
+1. Open the app in Chrome.
+2. Tap the **⋮** menu.
+3. Choose **Install app** or **Add to Home screen**.
+
+### Desktop
+
+1. Open the app in Chrome or Edge.
+2. Click the install icon in the address bar.
+3. Click **Install**.
+
+## Run it locally
 
 ```sh
 npm install
 npm run dev
 ```
 
-Open the localhost URL printed by Vite on your laptop. For an iPhone preview on the same Wi-Fi, open the laptop's local network address and Vite port in Safari. That is useful for layout review; install and offline PWA behavior should be checked on an HTTPS preview deployment.
+Open the localhost URL printed by Vite.
 
-The habit tracker saves locally in IndexedDB and works offline. Cadence has no required account or routine cloud sync. Existing users with an older Supabase snapshot can use the one-time, read-only account migration in Manage to merge it onto this device and download an encrypted backup; see [`docs/legacy-account-migration.md`](./docs/legacy-account-migration.md). Use **Manage → Vault backup and transfer** for ongoing passphrase-encrypted `.cadence` backups and manual transfer. Same-vault files merge distinct records and let you review conflicts. A different vault requires explicit replacement, gated by a backup of current data.
+## Built with
 
-The app uses IndexedDB database `cadence-habits` and upgrades its schema in place. It does not clear the database on startup.
-
-First-run setup is blank by default and offers a clearly labeled sample workspace. Today supports List, Cards and Deck area layouts; List is the default.
-
-### Preview the phone layout on a laptop
-
-Run `npm run dev`, open the local URL in Chrome, then open DevTools and enable **Device Toolbar**. Pick an iPhone preset or set the viewport to 390 px wide and reload. This is a developer preview only; it does not add a product mode. Check safe-area spacing, offline behavior and installed-PWA behavior on a real iPhone before release.
-
-See [`PRODUCT.md`](./PRODUCT.md), [`GLOSSARY.md`](./GLOSSARY.md), [`docs/architecture.md`](./docs/architecture.md), and [`docs/rebuild-audit.md`](./docs/rebuild-audit.md) for product rules, data flow and the migration plan. `DESIGN.md` records the visual direction.
-
-User guides: [`docs/data-and-backups.md`](./docs/data-and-backups.md) and [`docs/ios-installation.md`](./docs/ios-installation.md).
-
-## iOS build
-
-The native iOS project is in `ios/`. From a Mac with Xcode installed, run `npm run ios:sync`, then `npm run ios:open` to choose a signing team and run on a device. `npm run ios:run` builds, syncs, and launches on a selected device or simulator. See [`docs/development.md`](./docs/development.md) and [`docs/ios-installation.md`](./docs/ios-installation.md) for fresh-checkout and private installation instructions.
+React, TypeScript, Vite, IndexedDB, and daisyUI.
