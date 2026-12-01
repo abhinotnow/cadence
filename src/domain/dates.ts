@@ -21,7 +21,7 @@ export function formatDate(dateKey: string, options: Intl.DateTimeFormatOptions 
   return new Intl.DateTimeFormat(undefined, options).format(dateFromKey(dateKey))
 }
 
-export function todayKey(dayBoundaryHour = 4, now = new Date()): string {
+export function todayKey(dayBoundaryHour = 0, now = new Date()): string {
   const effective = new Date(now)
   if (effective.getHours() < dayBoundaryHour) effective.setDate(effective.getDate() - 1)
   return localDateKey(effective)

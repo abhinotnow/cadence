@@ -15,7 +15,7 @@ export type MetricSummary = {
   targetMetCount: number | null
 }
 
-export function periodBounds(period: MetricPeriod, logs: HabitLog[], now = new Date(), dayBoundaryHour = 4, weekStartsOn = 1): { start: string; end: string } {
+export function periodBounds(period: MetricPeriod, logs: HabitLog[], now = new Date(), dayBoundaryHour = 0, weekStartsOn = 1): { start: string; end: string } {
   const effectiveNow = new Date(now)
   if (effectiveNow.getHours() < dayBoundaryHour) effectiveNow.setDate(effectiveNow.getDate() - 1)
   const end = localDateKey(effectiveNow)
@@ -47,7 +47,7 @@ function expectedCount(habit: Habit, start: string, end: string, restDayWeekday?
   return count
 }
 
-export function summarizeHabit(habit: Habit, allLogs: HabitLog[], period: MetricPeriod, now = new Date(), allTasks: TrackingTask[] = [], dayBoundaryHour = 4, options: { restDayWeekday?: number; weekStartsOn?: number } = {}): MetricSummary {
+export function summarizeHabit(habit: Habit, allLogs: HabitLog[], period: MetricPeriod, now = new Date(), allTasks: TrackingTask[] = [], dayBoundaryHour = 0, options: { restDayWeekday?: number; weekStartsOn?: number } = {}): MetricSummary {
   const taskLogs: HabitLog[] = allTasks.filter((task) => task.habitId === habit.id && task.completedAt && isValidHabitValue(habit, task.value)).map((task) => ({
     id: `task:${task.id}`, habitId: habit.id, areaId: task.areaId, date: task.date, value: task.value!, note: task.note ?? '',
     createdAt: task.completedAt!, updatedAt: task.updatedAt ?? task.completedAt!, taskTitle: task.title,
