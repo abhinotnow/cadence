@@ -15,7 +15,7 @@ A small, local-first habit tracker for finding a rhythm that works for you.
 - Customize the look, motion, and daily setup.
 - Export an encrypted backup or move it to another device.
 
-Your data is stored on your device and Cadence works offline. No account is needed. Proper optional sync across devices is coming soon; for now, backups can be transferred manually. If you used an older account-based Cadence, Settings includes a one-time import for that data.
+Your data is stored on your device and Cadence works offline. No account is needed. To move data between devices, transfer an encrypted backup manually.
 
 ## Install
 

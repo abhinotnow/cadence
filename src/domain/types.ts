@@ -20,6 +20,7 @@ export type Area = {
   color: AreaColor
   position: number
   archivedAt?: string
+  inactivePeriods?: HabitInactivePeriod[]
   updatedAt?: number
 }
 
@@ -33,6 +34,10 @@ export type HabitTarget =
   | { kind: 'minimum'; min: number }
   | { kind: 'range'; min: number; max: number }
 
+export type HabitConfiguration = Pick<Habit, 'tracking' | 'unit' | 'target' | 'schedule'>
+export type HabitConfigurationVersion = HabitConfiguration & { effectiveFrom: string }
+export type HabitInactivePeriod = { from: string; through?: string }
+
 export type Habit = {
   id: string
   areaId: string
@@ -45,6 +50,8 @@ export type Habit = {
   note: string
   position: number
   archivedAt?: string
+  configurationHistory?: HabitConfigurationVersion[]
+  inactivePeriods?: HabitInactivePeriod[]
   updatedAt?: number
 }
 
@@ -96,10 +103,6 @@ export type SyncTombstone = {
   collection: 'logs' | 'tasks' | 'skips'
   key: string
   deletedAt: number
-}
-
-export type SyncSnapshot = Pick<AppData, 'areas' | 'habits' | 'logs' | 'tasks' | 'skips' | 'areaNotes'> & {
-  tombstones: SyncTombstone[]
 }
 
 export type AppSettings = {
