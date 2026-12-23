@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import {
-  BarChart3, CalendarDays, Check, ChevronRight, Plus, Settings2, Smartphone, X,
+  BarChart3, CalendarDays, Check, ChevronRight, Plus, RefreshCw, Settings2, Smartphone, Sparkles, X,
 } from 'lucide-react'
 import {
   completeSetup, deleteLog, deleteTask, exitDemoMode, loadAppData, newId, resetLocalVault, startDemoData,
@@ -8,18 +8,23 @@ import {
   applyVaultSnapshot, LIVE_VAULT_LOCKED, lockLiveVault, unlockLiveVault, restoreLockedVaultFromBackup,
 } from './data/database'
 import { decryptVault } from './data/vault'
+import { usePeerSync } from './data/usePeerSync'
 import { shiftDate, todayKey } from './domain/dates'
 import { AREA_COLORS } from './domain/areas'
 import { MetricsPage } from './features/metrics/MetricsPage'
 import { TodayPage, type TaskOptions } from './features/today/TodayPage'
 import { ManagePage } from './features/settings/ManagePage'
+import { TempoPage } from './features/tempo/TempoPage'
+import { clearTempoState } from './tempo/store'
+import type { ProposedAction } from './tempo/types'
+import { SyncConflictModal } from './features/settings/PeerSyncSection'
 import { HabitEditor } from './components/HabitEditor'
 import { IconMark, CadenceMark } from './components/AreaMarks'
 import { SwipeReveal } from './components/SwipeReveal'
 import { habitOnDate, isValidHabitValue } from './domain/habits'
 import type { AccentColor, AppData, AppSettings, Area, Habit, HabitLog, HabitSkip, StylePack, TrackingTask, VaultSnapshot } from './domain/types'
 
-type Page = 'today' | 'metrics' | 'manage'
+type Page = 'today' | 'metrics' | 'tempo' | 'manage'
 type ThemeChoice = AppSettings['theme']
 type UndoToastAction = { successMessage: string; run: () => Promise<void> }
 const FIXED_PACK_ICONS: Partial<Record<StylePack, string>> = {
@@ -61,11 +66,11 @@ function LaunchSplash({ mode, onSkip, onComplete }: { mode: 'static' | 'quick' |
     const landingTransform = `translate3d(${deltaX}px, ${deltaY}px, 0) translate3d(-50%, -50%, 0) scale(${scale})`
     const animation = title.animate([
       { transform: startTransform, opacity: 1, offset: 0 },
-      { transform: landingTransform, opacity: 1, offset: 0.92 },
+      { transform: landingTransform, opacity: 1, offset: 0.9 },
       { transform: landingTransform, opacity: 0, offset: 1 },
-    ], { duration: 540, easing: 'cubic-bezier(.22,.75,.25,1)', fill: 'forwards' })
-    const curtainAnimation = curtain.animate([{ opacity: 1, offset: 0 }, { opacity: 1, offset: .88 }, { opacity: 0, offset: 1 }], { duration: 540, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' })
-    const headingAnimation = target.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 60, delay: 480, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'both' })
+    ], { duration: 300, easing: 'cubic-bezier(.22,.75,.25,1)', fill: 'forwards' })
+    const curtainAnimation = curtain.animate([{ opacity: 1, offset: 0 }, { opacity: 1, offset: .82 }, { opacity: 0, offset: 1 }], { duration: 300, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' })
+    const headingAnimation = target.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 60, delay: 250, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'both' })
     void Promise.all([animation.finished, curtainAnimation.finished, headingAnimation.finished]).then(() => {
       if (active) completeRef.current()
     }).catch(() => undefined)
@@ -94,7 +99,8 @@ function useAppearance(theme: ThemeChoice, accent: AccentColor, motion: AppSetti
       document.documentElement.dataset.accent = accent
       document.documentElement.dataset.pack = stylePack
       document.documentElement.dataset.motion = reducedMotion.matches && motion === 'calm' ? 'off' : motion
-      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#1c1b19' : '#efe8d8')
+      const headerColor = getComputedStyle(document.documentElement).getPropertyValue('--pixel-header').trim() || (dark ? '#0f0e0c' : '#1c1b19')
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', headerColor)
       document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.setAttribute('href', appIconAsset(iconVariant, 'svg'))
       document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]')?.setAttribute('href', appIconAsset(iconVariant, 'png'))
       document.querySelector<HTMLImageElement>('[data-app-icon-preview]')?.setAttribute('src', appIconAsset(iconVariant, 'png'))
@@ -106,9 +112,44 @@ function useAppearance(theme: ThemeChoice, accent: AccentColor, motion: AppSetti
   }, [theme, accent, motion, stylePack, enabled])
 }
 
+function useVisualViewport() {
+  useEffect(() => {
+    const vv = window.visualViewport
+    if (!vv) return
+    const apply = () => {
+      document.documentElement.style.setProperty('--vvh', `${vv.height}px`)
+      document.documentElement.style.setProperty('--vvt', `${vv.offsetTop}px`)
+    }
+    apply()
+    vv.addEventListener('resize', apply)
+    vv.addEventListener('scroll', apply)
+    return () => {
+      vv.removeEventListener('resize', apply)
+      vv.removeEventListener('scroll', apply)
+    }
+  }, [])
+}
+
 export default function App() {
+  useVisualViewport()
   const [data, setData] = useState<AppData | null>(null)
   const [launchSplash, setLaunchSplash] = useState<'static' | 'quick' | 'intro' | 'handoff' | null>('static')
+  const [confirmExitDemo, setConfirmExitDemo] = useState(false)
+  const [condensedTitles, setCondensedTitles] = useState<Record<Page, string>>({ today: '', metrics: '', tempo: '', manage: '' })
+  const tabScrollRef = useRef<Record<Page, number>>({ today: 0, metrics: 0, tempo: 0, manage: 0 })
+  const setTodayTitle = useCallback((title: string) => {
+    setCondensedTitles((prev) => prev.today === title ? prev : { ...prev, today: title })
+  }, [])
+  const setMetricsTitle = useCallback((title: string) => {
+    setCondensedTitles((prev) => prev.metrics === title ? prev : { ...prev, metrics: title })
+  }, [])
+  const [tempoResetKey, setTempoResetKey] = useState(0)
+  const setTempoTitle = useCallback((title: string) => {
+    setCondensedTitles((prev) => prev.tempo === title ? prev : { ...prev, tempo: title })
+  }, [])
+  const setManageTitle = useCallback((title: string) => {
+    setCondensedTitles((prev) => prev.manage === title ? prev : { ...prev, manage: title })
+  }, [])
   const splashStarted = useRef(false)
   const splashSkipped = useRef(false)
   const splashTimers = useRef<number[]>([])
@@ -122,6 +163,16 @@ export default function App() {
     finishLaunchSplash()
   }
   const [page, setPage] = useState<Page>('today')
+  const [scrolledPastHeader, setScrolledPastHeader] = useState(false)
+  useEffect(() => {
+    const onScroll = () => setScrolledPastHeader(window.scrollY > 52)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [page])
+  const activeCondensedTitle = scrolledPastHeader
+    ? (condensedTitles[page] || (page === 'today' ? 'TODAY' : page === 'metrics' ? 'METRICS' : page === 'tempo' ? 'TEMPO' : 'SETTINGS'))
+    : ''
   const [selectedDate, setSelectedDate] = useState(todayKey())
   const [error, setError] = useState('')
   const [message, setMessageState] = useState('')
@@ -169,7 +220,7 @@ export default function App() {
   useEffect(() => {
     const onShortcut = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey || event.target instanceof HTMLElement && event.target.closest('input,textarea,select,[contenteditable="true"]')) return
-      const destination: Record<string, Page> = { '1': 'today', '2': 'metrics', '3': 'manage' }
+      const destination: Record<string, Page> = { '1': 'today', '2': 'metrics', '3': 'tempo', '4': 'manage' }
       const next = destination[event.key]
       if (!next) return
       event.preventDefault()
@@ -183,6 +234,13 @@ export default function App() {
   const refresh = async () => {
     try { setData(await loadAppData()); setError('') }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not open your local tracker data.') }
+  }
+  const sync = usePeerSync({ onRefresh: refresh, onMessage: setMessage })
+  const [syncPickerOpen, setSyncPickerOpen] = useState(false)
+  const triggerQuickSync = () => {
+    if (sync.busy || sync.state.peers.length === 0) return
+    if (sync.state.peers.length === 1) void sync.runSync(sync.state.peers[0]!)
+    else setSyncPickerOpen((open) => !open)
   }
 
   useEffect(() => { void refresh() }, [])
@@ -212,12 +270,16 @@ export default function App() {
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     if (splashSkipped.current || data.settings.motion === 'off' || reducedMotion || preference === 'off' || alreadyWarm) { setLaunchSplash(null); return }
     const full = preference === 'full' && firstLaunch
-    setLaunchSplash(full ? 'intro' : 'quick')
-    const fullDuration = full ? 1500 : 0
+    if (!full) {
+      setLaunchSplash('handoff')
+      return
+    }
+    setLaunchSplash('intro')
+    const fullDuration = 1500
     const quickDuration = 560
-    const quick = full ? window.setTimeout(() => setLaunchSplash('quick'), fullDuration) : null
+    const quick = window.setTimeout(() => setLaunchSplash('quick'), fullDuration)
     const handoff = window.setTimeout(() => setLaunchSplash('handoff'), fullDuration + quickDuration)
-    splashTimers.current = [quick, handoff].filter((timer): timer is number => timer !== null)
+    splashTimers.current = [quick, handoff]
     return () => { splashTimers.current.forEach((timer) => window.clearTimeout(timer)); splashTimers.current = [] }
   }, [data?.settings.setupComplete, data?.settings.splashScreen, data?.settings.motion])
   useEffect(() => { if (data) setSelectedDate(todayKey(data.settings.dayBoundaryHour)) }, [data?.settings.dayBoundaryHour])
@@ -321,11 +383,123 @@ export default function App() {
     await refresh()
   }
   const wipeLocalData = async () => {
+    await clearTempoState()
     await resetLocalVault()
+    setTempoResetKey((k) => k + 1)
     clearUndoAction()
     setPage('today')
     setSelectedDate(todayKey())
     setMessage('')
+    await refresh()
+  }
+
+  const applyTempoAction = async (action: ProposedAction) => {
+    if (!data) return
+    const now = Date.now()
+    const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, '_')
+    const resolveOrCreateAreaId = async (areaRef: string): Promise<string> => {
+      const existing = data.areas.find(
+        (a) => !a.archivedAt && (a.id === areaRef || norm(a.name) === norm(areaRef)),
+      )
+      if (existing) return existing.id
+      const createdId = newId()
+      await saveArea({ id: createdId, name: areaRef, color: 'blue', position: data.areas.length, updatedAt: now })
+      return createdId
+    }
+    switch (action.action_type) {
+      case 'create_area': {
+        const existing = data.areas.find((a) => !a.archivedAt && norm(a.name) === norm(action.name))
+        if (existing) {
+          setMessage(`Area "${action.name}" already ready`)
+          break
+        }
+        await saveArea({ id: newId(), name: action.name, color: action.color, position: data.areas.length, updatedAt: now })
+        setMessage(`Area "${action.name}" created`)
+        break
+      }
+      case 'archive_area': {
+        const area = data.areas.find((a) => a.id === action.area_id)
+        if (area) {
+          await saveArea({ ...area, archivedAt: action.archived_at, updatedAt: now })
+          setMessage(`Area "${area.name}" archived`)
+        }
+        break
+      }
+      case 'create_habit': {
+        const areaId = await resolveOrCreateAreaId(action.area_id)
+        await saveHabit({
+          id: newId(),
+          areaId,
+          name: action.name,
+          tracking: action.tracking,
+          unit: action.unit,
+          target: action.target,
+          schedule: action.schedule,
+          startsOn: action.starts_on,
+          note: action.note,
+          position: data.habits.filter((h) => h.areaId === areaId).length,
+          updatedAt: now,
+        })
+        setMessage(`Habit "${action.name}" created`)
+        break
+      }
+      case 'update_habit': {
+        const habit = data.habits.find((h) => h.id === action.habit_id)
+        if (habit) {
+          await saveHabit({
+            ...habit,
+            ...(action.name ? { name: action.name } : {}),
+            ...(action.target !== undefined ? { target: action.target } : {}),
+            ...(action.schedule ? { schedule: action.schedule } : {}),
+            ...(action.note !== undefined && action.note !== null ? { note: action.note } : {}),
+            updatedAt: now,
+          })
+          setMessage(`Habit "${habit.name}" updated`)
+        }
+        break
+      }
+      case 'archive_habit': {
+        const habit = data.habits.find((h) => h.id === action.habit_id)
+        if (habit) {
+          await saveHabit({ ...habit, archivedAt: action.archived_at, updatedAt: now })
+          setMessage(`Habit "${habit.name}" archived`)
+        }
+        break
+      }
+      case 'skip_habit':
+        await saveHabitSkip({ id: newId(), habitId: action.habit_id, date: action.date, updatedAt: now })
+        setMessage(`Habit skipped on ${action.date}`)
+        break
+      case 'create_task': {
+        const areaId = await resolveOrCreateAreaId(action.area_id)
+        await saveTask({
+          id: newId(),
+          areaId,
+          ...(action.habit_id ? { habitId: action.habit_id } : {}),
+          date: action.date,
+          title: action.title,
+          ...(action.time ? { time: action.time } : {}),
+          ...(action.note ? { note: action.note } : {}),
+          createdAt: now,
+          updatedAt: now,
+        })
+        setMessage(`Task "${action.title}" added`)
+        break
+      }
+      case 'reschedule_task': {
+        const task = data.tasks.find((t) => t.id === action.task_id)
+        if (task) {
+          await saveTask({
+            ...task,
+            date: action.new_date,
+            ...(action.new_time !== undefined ? { time: action.new_time ?? undefined } : {}),
+            updatedAt: now,
+          })
+          setMessage(`Task "${task.title}" moved to ${action.new_date}`)
+        }
+        break
+      }
+    }
     await refresh()
   }
 
@@ -342,10 +516,20 @@ export default function App() {
     await refresh()
   }} onDemo={async () => { await startDemoData(); await refresh() }} />
 
-  const navigateToPage = (next: Page) => { if (next === page) window.scrollTo({ top: 0, behavior: 'smooth' }); else setPage(next) }
+  const switchPage = (next: Page) => {
+    if (next === page) {
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+      return
+    }
+    tabScrollRef.current[page] = window.scrollY
+    setPage(next)
+    window.requestAnimationFrame(() => window.scrollTo({ top: tabScrollRef.current[next] ?? 0, behavior: 'instant' }))
+  }
+  const navigateToPage = switchPage
   const nav = [
     { id: 'today' as const, label: 'Today', icon: CalendarDays },
     { id: 'metrics' as const, label: 'Metrics', icon: BarChart3 },
+    { id: 'tempo' as const, label: 'Tempo', icon: Sparkles },
     { id: 'manage' as const, label: 'Settings', icon: Settings2 },
   ]
 
@@ -353,18 +537,22 @@ export default function App() {
     <aside className="desktop-sidebar">
       <div className="brand-lockup"><CadenceMark /><span>Cadence</span></div>
       <nav className="side-nav" aria-label="Main navigation">{nav.map(({ id, label, icon: Icon }) => <button key={id} className={`side-nav-item ${page === id ? 'is-active' : ''}`} onClick={() => navigateToPage(id)} aria-current={page === id ? 'page' : undefined}><Icon size={18} /><span>{label}</span></button>)}</nav>
+      {sync.state.peers.length > 0 && <button type="button" className={`side-nav-item side-sync-btn ${sync.busy ? 'is-syncing' : ''}`} disabled={sync.busy} onClick={triggerQuickSync}><RefreshCw size={17} /><span>{sync.busy ? 'Syncing…' : 'Sync'}</span></button>}
     </aside>
     <div className="main-column">
-      <header className="topbar"><div className="mobile-brand"><CadenceMark />Cadence</div><div className="topbar-actions">{import.meta.env.DEV && !new URLSearchParams(window.location.search).has('cadencePhonePreview') && <button className="btn btn-ghost btn-sm phone-preview-trigger" onClick={() => setPhonePreviewOpen(true)}><Smartphone size={16} />PHONE PREVIEW</button>}<button className="icon-button" aria-label="Open settings" onClick={() => navigateToPage('manage')}><Settings2 size={18} /></button></div></header>
+      <header className={`topbar ${activeCondensedTitle ? 'is-condensed' : ''}`}><div className="mobile-brand"><CadenceMark />Cadence</div>{activeCondensedTitle && <span className="topbar-condensed-title">{activeCondensedTitle}</span>}<div className="topbar-actions">{import.meta.env.DEV && !new URLSearchParams(window.location.search).has('cadencePhonePreview') && <button className="btn btn-ghost btn-sm phone-preview-trigger" onClick={() => setPhonePreviewOpen(true)}><Smartphone size={16} />PHONE PREVIEW</button>}{sync.state.peers.length > 0 && <button type="button" className={`btn btn-ghost btn-sm topbar-sync-btn ${sync.busy ? 'is-syncing' : ''}`} disabled={sync.busy} aria-label="Sync with paired device" onClick={triggerQuickSync}><RefreshCw size={15} /><span>{sync.busy ? 'Syncing…' : 'Sync'}</span></button>}</div></header>
       <main className="page-content">
-        {data.settings.demoMode && <div className="demo-banner" role="status"><div><strong>Sample workspace</strong><span>These are example records. Starting your own vault clears this sample workspace.</span></div><button className="btn btn-ghost btn-sm" onClick={() => { if (window.confirm('Discard the sample workspace and start a blank personal vault?')) void exitDemoMode().then(refresh) }}>Start my vault</button></div>}
-        {page === 'today' && <TodayPage data={data} selectedDate={selectedDate} setSelectedDate={setSelectedDate} view={data.settings.todayView} onViewChange={(todayView) => void updateSettings({ todayView })} onOpenSettings={() => setPage('manage')} onLog={persistLog} onToggle={toggleCheck} onCreateHabit={createHabit} onCreateTask={createTask} onCompleteTask={completeTask} onUncompleteTask={uncompleteTask} onUpdateTask={async (task, patch) => { await saveTask({ ...task, ...patch, updatedAt: Date.now() }); await refresh(); offerUndo(`${task.title} updated`, { successMessage: `${task.title} change undone`, run: async () => { await saveTask(task); await refresh() } }) }} onMoveTask={moveTask} onRestoreSkip={restoreSkippedHabit} onDeleteTask={async (task) => { await deleteTask(task.id); await refresh(); offerUndo('Task deleted', { successMessage: 'Task restored', run: async () => { await saveTask(task); await refresh() } }) }} onSaveAreaNote={async (areaId, content) => { await saveAreaNote({ id: `${areaId}:${selectedDate}`, areaId, date: selectedDate, content }); await refresh() }} />}
-        {page === 'metrics' && <MetricsPage areas={data.areas} habits={data.habits} logs={data.logs} tasks={data.tasks} dayBoundaryHour={data.settings.dayBoundaryHour} onViewDate={(date) => { setSelectedDate(date); setPage('today') }} />}
-        {page === 'manage' && <ManagePage data={data} onRefresh={refresh} onAddArea={addArea} onSettings={updateSettings} onMessage={setMessage} onWipeData={wipeLocalData} onLockVault={() => { lockLiveVault(); setData(null); setError(LIVE_VAULT_LOCKED) }} appIconPreview={appIconAsset(appIconVariant(data.settings.theme, data.settings.accent, data.settings.stylePack ?? 'pixel-cream', window.matchMedia('(prefers-color-scheme: dark)').matches), 'png')} />}
+        {data.settings.demoMode && <div className="demo-banner" role="status"><div><strong>Sample workspace</strong><span>{confirmExitDemo ? 'Discard sample data and start a blank personal vault?' : 'Example records. Starting your own vault clears this sample workspace.'}</span></div>{confirmExitDemo ? <span className="inline-confirm"><button className="btn btn-ghost btn-sm" type="button" onClick={() => setConfirmExitDemo(false)}>Keep</button><button className="btn btn-sm inline-confirm-danger" type="button" onClick={() => { setConfirmExitDemo(false); void exitDemoMode().then(refresh) }}>Discard</button></span> : <button className="btn btn-ghost btn-sm" type="button" onClick={() => setConfirmExitDemo(true)}>Start my vault</button>}</div>}
+        <div className={`tab-panel ${page === 'today' ? 'is-active' : ''}`} hidden={page !== 'today'}><TodayPage data={data} selectedDate={selectedDate} setSelectedDate={setSelectedDate} view={data.settings.todayView} onViewChange={(todayView) => void updateSettings({ todayView })} onOpenSettings={() => switchPage('manage')} onCondensedTitle={setTodayTitle} onQuickSync={sync.state.peers.length > 0 ? triggerQuickSync : undefined} syncBusy={sync.busy} onLog={persistLog} onToggle={toggleCheck} onCreateHabit={createHabit} onCreateTask={createTask} onCompleteTask={completeTask} onUncompleteTask={uncompleteTask} onUpdateTask={async (task, patch) => { await saveTask({ ...task, ...patch, updatedAt: Date.now() }); await refresh(); offerUndo(`${task.title} updated`, { successMessage: `${task.title} change undone`, run: async () => { await saveTask(task); await refresh() } }) }} onMoveTask={moveTask} onRestoreSkip={restoreSkippedHabit} onDeleteTask={async (task) => { await deleteTask(task.id); await refresh(); offerUndo('Task deleted', { successMessage: 'Task restored', run: async () => { await saveTask(task); await refresh() } }) }} onSaveAreaNote={async (areaId, content) => { await saveAreaNote({ id: `${areaId}:${selectedDate}`, areaId, date: selectedDate, content }); await refresh() }} /></div>
+        <div className={`tab-panel ${page === 'metrics' ? 'is-active' : ''}`} hidden={page !== 'metrics'}><MetricsPage areas={data.areas} habits={data.habits} logs={data.logs} tasks={data.tasks} dayBoundaryHour={data.settings.dayBoundaryHour} onCondensedTitle={setMetricsTitle} onViewDate={(date) => { setSelectedDate(date); switchPage('today') }} /></div>
+        <div className={`tab-panel ${page === 'tempo' ? 'is-active' : ''}`} hidden={page !== 'tempo'}><TempoPage key={tempoResetKey} data={data} onCondensedTitle={setTempoTitle} onApproveAction={applyTempoAction} /></div>
+        <div className={`tab-panel ${page === 'manage' ? 'is-active' : ''}`} hidden={page !== 'manage'}><ManagePage data={data} sync={sync} onRefresh={refresh} onAddArea={addArea} onSettings={updateSettings} onMessage={setMessage} onWipeData={wipeLocalData} onCondensedTitle={setManageTitle} onLockVault={() => { lockLiveVault(); setData(null); setError(LIVE_VAULT_LOCKED) }} appIconPreview={appIconAsset(appIconVariant(data.settings.theme, data.settings.accent, data.settings.stylePack ?? 'pixel-cream', window.matchMedia('(prefers-color-scheme: dark)').matches), 'png')} /></div>
       </main>
       {message && <div className="status-message" role="status"><span>{message}</span>{undoAction && <button type="button" className="undo-button" onClick={() => void performUndo()}>UNDO</button>}<button type="button" aria-label="Dismiss" onClick={() => setMessage('')}><X size={14} /></button></div>}
     </div>
     <nav className="mobile-dock dock dock-md" aria-label="Main navigation">{nav.map(({ id, label, icon: Icon }) => <button key={id} className={page === id ? 'dock-active' : ''} onClick={() => navigateToPage(id)} aria-current={page === id ? 'page' : undefined}><Icon size={19} /><span className="dock-label">{label}</span></button>)}</nav>
+    {syncPickerOpen && <div className="month-sheet-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSyncPickerOpen(false) }}><section className="month-sheet sync-picker-sheet" role="dialog" aria-modal="true" aria-label="Choose device to sync"><header><h2>Sync with device</h2><button className="icon-button" type="button" aria-label="Close" onClick={() => setSyncPickerOpen(false)}><X size={18} /></button></header><div className="sync-picker-list">{sync.state.peers.map((peer) => <button key={peer.token} type="button" className="settings-nav-item" onClick={() => { setSyncPickerOpen(false); void sync.runSync(peer) }}><span className="settings-nav-icon"><RefreshCw size={16} /></span><span className="settings-nav-copy"><strong>{peer.name}</strong><small>{peer.baseline ? 'Ready to sync' : 'Waiting for first sync'}</small></span><ChevronRight size={16} className="settings-nav-chevron" /></button>)}</div></section></div>}
+    <SyncConflictModal sync={sync} />
     {launchSplash && <LaunchSplash mode={launchSplash} onSkip={skipLaunchSplash} onComplete={finishLaunchSplash} />}
     {phonePreviewOpen && <div className="phone-preview-overlay" role="dialog" aria-modal="true" aria-label="Phone layout preview" onMouseDown={(event) => { if (event.target === event.currentTarget) setPhonePreviewOpen(false) }}><div className="phone-preview-head"><span>LOCAL PHONE PREVIEW</span><button className="btn btn-ghost btn-sm" onClick={() => setPhonePreviewOpen(false)}><X size={16} />CLOSE</button></div><div className="mockup-phone phone-preview-device"><div className="mockup-phone-camera" /><div className="mockup-phone-display"><iframe title="Cadence phone preview" src="/?cadencePhonePreview=1" /></div></div></div>}
   </div>

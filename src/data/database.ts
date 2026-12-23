@@ -11,7 +11,7 @@ export const LIVE_VAULT_LOCKED = 'This local vault is locked. Enter its passphra
 
 type LiveVaultEnvelope = { id: 'live'; format: 'cadence-live-vault'; version: 1; salt: string; iv: string; iterations: number; ciphertext: string }
 export type PeerSyncState = { deviceId: string; peers: { id: string; name: string; token: string; relayUrl?: string; initiator?: boolean; baseline?: VaultSnapshot }[] }
-type LiveVaultCache = { data: AppData; tombstones: SyncTombstone[]; syncState?: PeerSyncState }
+type LiveVaultCache = { data: AppData; tombstones: SyncTombstone[]; syncState?: PeerSyncState; tempo?: unknown }
 let liveVaultKey: CryptoKey | null = null
 let liveVaultCache: LiveVaultCache | null = null
 let liveVaultSalt: Uint8Array | null = null
@@ -329,7 +329,7 @@ export async function loadAppData(): Promise<AppData> {
   const normalizedHabits = habits.map(withHabitHistory)
   await Promise.all(normalizedAreas.filter((_, index) => !areas[index]?.inactivePeriods).map((area) => put('areas', area)))
   await Promise.all(normalizedHabits.filter((_, index) => !habits[index]?.configurationHistory || !habits[index]?.inactivePeriods).map((habit) => put('habits', habit)))
-  let settings: AppSettings = settingsRows[0] ?? { id: 'app', theme: 'system', accent: 'orange', setupComplete: false, motion: 'calm', hapticsEnabled: true, dayBoundaryHour: 0, notificationsEnabled: false, reminders: [], todayView: 'list' }
+  let settings: AppSettings = settingsRows[0] ?? { id: 'app', theme: 'light', accent: 'blue', stylePack: 'pixel-cream', setupComplete: false, motion: 'calm', hapticsEnabled: true, dayBoundaryHour: 0, notificationsEnabled: false, reminders: [], todayView: 'list' }
   settings = { ...settings, motion: settings.motion ?? 'calm', hapticsEnabled: settings.hapticsEnabled ?? true, dayBoundaryHour: 0, notificationsEnabled: settings.notificationsEnabled ?? false, reminders: settings.reminders ?? [], todayView: settings.todayView ?? 'list', celebrationsEnabled: settings.celebrationsEnabled ?? true, splashScreen: settings.splashScreen ?? 'quick', noteSoundsEnabled: settings.noteSoundsEnabled ?? false, restDayEnabled: settings.restDayEnabled ?? false, restDayWeekday: settings.restDayWeekday ?? 0, weekStartsOn: settings.weekStartsOn ?? 1 }
   if (!settings.vaultId) {
     settings = { ...settings, vaultId: makeId() }
@@ -553,7 +553,7 @@ export async function applyVaultSnapshot(snapshot: VaultSnapshot, choices: Vault
   const liveLogs = logs.filter((item) => deletedAfter('logs', `${item.habitId}:${item.date}`) < item.updatedAt)
   const liveTasks = tasks.filter((item) => deletedAfter('tasks', item.id) < (item.updatedAt ?? item.createdAt))
   const liveSkips = skips.filter((item) => deletedAfter('skips', `${item.habitId}:${item.date}`) < item.updatedAt)
-  const settings = (liveVaultCache?.data.settings ?? (await readStore<AppSettings>('settings'))[0]) ?? { id: 'app' as const, theme: 'system' as const, accent: 'orange' as const, setupComplete: false }
+  const settings = (liveVaultCache?.data.settings ?? (await readStore<AppSettings>('settings'))[0]) ?? { id: 'app' as const, theme: 'light' as const, accent: 'blue' as const, stylePack: 'pixel-cream' as const, setupComplete: false }
   const nextSettings: AppSettings = { ...settings, ...(replace ? snapshot.settings : {}), motion: replace ? snapshot.settings.motion ?? 'calm' : settings.motion, hapticsEnabled: replace ? snapshot.settings.hapticsEnabled ?? true : settings.hapticsEnabled, dayBoundaryHour: 0, notificationsEnabled: replace ? snapshot.settings.notificationsEnabled ?? false : settings.notificationsEnabled, reminders: replace ? snapshot.settings.reminders ?? [] : settings.reminders, todayView: replace ? snapshot.settings.todayView ?? 'list' : settings.todayView, celebrationsEnabled: replace ? snapshot.settings.celebrationsEnabled ?? true : settings.celebrationsEnabled, splashScreen: replace ? snapshot.settings.splashScreen ?? 'quick' : settings.splashScreen, noteSoundsEnabled: replace ? snapshot.settings.noteSoundsEnabled ?? false : settings.noteSoundsEnabled, restDayEnabled: replace ? snapshot.settings.restDayEnabled ?? false : settings.restDayEnabled, restDayWeekday: replace ? snapshot.settings.restDayWeekday ?? 0 : settings.restDayWeekday, weekStartsOn: replace ? snapshot.settings.weekStartsOn ?? 1 : settings.weekStartsOn, demoMode: replace ? snapshot.settings.demoMode ?? false : settings.demoMode, vaultId: snapshot.vaultId, setupComplete: replace ? snapshot.settings.setupComplete : settings.setupComplete || areas.length > 0 || habits.length > 0 }
   if (liveVaultCache && liveVaultKey) {
     await persistLiveCache({ data: { areas, habits, logs: liveLogs, tasks: liveTasks, skips: liveSkips, areaNotes, settings: nextSettings }, tombstones, syncState: liveVaultCache.syncState })
@@ -586,7 +586,7 @@ export async function createStarterAreas(names: string[]): Promise<void> {
 
 export async function completeSetup(areas: Area[], habits: Habit[]): Promise<void> {
   const previousSettings = (await readStore<AppSettings>('settings'))[0]
-  const settings: AppSettings = { ...previousSettings, id: 'app', theme: previousSettings?.theme ?? 'light', accent: previousSettings?.accent ?? 'orange', setupComplete: true, motion: previousSettings?.motion ?? 'calm', hapticsEnabled: previousSettings?.hapticsEnabled ?? true, dayBoundaryHour: 0, notificationsEnabled: previousSettings?.notificationsEnabled ?? false, reminders: previousSettings?.reminders ?? [], todayView: previousSettings?.todayView ?? 'list', demoMode: false, vaultId: previousSettings?.vaultId ?? makeId() }
+  const settings: AppSettings = { ...previousSettings, id: 'app', theme: previousSettings?.theme ?? 'light', accent: previousSettings?.accent ?? 'blue', stylePack: previousSettings?.stylePack ?? 'pixel-cream', setupComplete: true, motion: previousSettings?.motion ?? 'calm', hapticsEnabled: previousSettings?.hapticsEnabled ?? true, dayBoundaryHour: 0, notificationsEnabled: previousSettings?.notificationsEnabled ?? false, reminders: previousSettings?.reminders ?? [], todayView: previousSettings?.todayView ?? 'list', demoMode: false, vaultId: previousSettings?.vaultId ?? makeId() }
   const db = await openDatabase()
   const tx = writeTransaction(db, ['areas', 'habits', 'settings'])
   for (const area of areas) tx.objectStore('areas').put({ ...area, updatedAt: Date.now() })
@@ -629,7 +629,7 @@ export async function startDemoData(): Promise<void> {
   tx.objectStore('tasks').put({ id: makeId(), areaId: fitnessId, habitId: mobilityId, date: today, title: 'Morning mobility', completedAt: now, value: true, createdAt: now, updatedAt: now } satisfies TrackingTask)
   tx.objectStore('tasks').put({ id: makeId(), areaId: learningId, date: today, title: 'Pick a book for this week', createdAt: now, updatedAt: now } satisfies TrackingTask)
   const previous = await requestResult(tx.objectStore('settings').get('app')) as AppSettings | undefined
-  tx.objectStore('settings').put({ ...previous, id: 'app', theme: previous?.theme ?? 'light', accent: previous?.accent ?? 'orange', setupComplete: true, motion: previous?.motion ?? 'calm', hapticsEnabled: previous?.hapticsEnabled ?? true, dayBoundaryHour: 0, notificationsEnabled: false, reminders: [], todayView: previous?.todayView ?? 'list', demoMode: true, vaultId: previous?.vaultId ?? makeId() } satisfies AppSettings)
+  tx.objectStore('settings').put({ ...previous, id: 'app', theme: previous?.theme ?? 'light', accent: previous?.accent ?? 'blue', stylePack: previous?.stylePack ?? 'pixel-cream', setupComplete: true, motion: previous?.motion ?? 'calm', hapticsEnabled: previous?.hapticsEnabled ?? true, dayBoundaryHour: 0, notificationsEnabled: false, reminders: [], todayView: previous?.todayView ?? 'list', demoMode: true, vaultId: previous?.vaultId ?? makeId() } satisfies AppSettings)
   await transactionDone(tx)
   notifyLocalDataChange()
 }
@@ -651,3 +651,16 @@ export async function exitDemoMode(): Promise<void> {
 }
 
 export function newId(): string { return makeId() }
+
+export async function isLiveVaultActive(): Promise<boolean> {
+  return Boolean(await readLiveEnvelope())
+}
+
+export function readLiveVaultTempo<T>(): T | undefined {
+  if (!liveVaultCache || !liveVaultKey) return undefined
+  return liveVaultCache.tempo as T | undefined
+}
+
+export async function writeLiveVaultTempo<T>(value: T): Promise<boolean> {
+  return updateLiveCache((cache) => ({ ...cache, tempo: value }))
+}

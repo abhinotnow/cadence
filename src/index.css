@@ -940,7 +940,7 @@ h2 { font-size: 20px; font-weight: 600; }
 
 /* Deck mode keeps the next areas stacked behind the active area. */
 .area-list-deck { position: relative; display: block; min-height: min(68svh, 620px); padding: 0; touch-action: pan-y; }
-.area-list-deck .area-section { position: absolute; inset: 0; width: 100%; overflow-y: auto; border: 1px solid var(--line); border-radius: 9px; padding: 17px; background: var(--color-base-100); transform-origin: top center; transition: transform 240ms cubic-bezier(.2,.75,.25,1), opacity 240ms ease; }
+.area-list-deck .area-section { position: absolute; inset: 0; width: 100%; overflow-y: auto; border: 2px solid var(--charcoal); border-radius: 0; padding: 17px; background: var(--color-base-200); transform-origin: top center; transition: transform 240ms cubic-bezier(.2,.75,.25,1), opacity 240ms ease; }
 .area-list-deck .area-section:nth-child(2) { transform: translateY(10px) scale(.975); }
 .area-list-deck .area-section:nth-child(3) { transform: translateY(19px) scale(.95); }
 .area-list-deck .area-section:nth-child(n+4) { display: none; }

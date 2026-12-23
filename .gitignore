@@ -6,3 +6,15 @@ dist/
 !.env.example
 .vercel
 .impeccable/config.local.json
+
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local notes & internal handoff docs (keep DECISIONS.md and EVALUATION.md public)
+docs/scratch_space.md
+docs/learning_plan.txt
+docs/cadence_intelligence_handoff.md
+docs/cadence_intelligence_design.md
+docs/standard-notes-security-research.md

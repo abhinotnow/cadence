@@ -3,7 +3,8 @@ import { DurableObject } from 'cloudflare:workers'
 export interface Env { PAIR_ROOMS: DurableObjectNamespace }
 
 const MAX_SIGNAL_BYTES = 32 * 1024
-const ALLOWED_MESSAGES = new Set(['offer', 'answer', 'candidate'])
+const MAX_RELAY_BYTES = 128 * 1024
+const ALLOWED_MESSAGES = new Set(['offer', 'answer', 'candidate', 'relay-fallback', 'relay-data'])
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -37,12 +38,15 @@ export class PairRoom extends DurableObject<Env> {
 
   async webSocketMessage(sender: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const raw = typeof message === 'string' ? message : new TextDecoder().decode(message)
-    if (new TextEncoder().encode(raw).byteLength > MAX_SIGNAL_BYTES) { sender.close(1009, 'Signal too large'); return }
+    const byteLength = new TextEncoder().encode(raw).byteLength
+    if (byteLength > MAX_RELAY_BYTES) { sender.close(1009, 'Signal too large'); return }
     let parsed: { type?: string }
     try { parsed = JSON.parse(raw) as { type?: string } } catch { sender.close(1003, 'Invalid signal'); return }
     if (!parsed.type || !ALLOWED_MESSAGES.has(parsed.type)) { sender.close(1003, 'Unsupported signal'); return }
+    if (parsed.type !== 'relay-data' && byteLength > MAX_SIGNAL_BYTES) { sender.close(1009, 'Signal too large'); return }
     const peers = this.ctx.getWebSockets().filter((socket) => socket !== sender && socket.readyState === WebSocket.OPEN)
     if (peers.length === 0) {
+      if (parsed.type === 'relay-data') return
       const queued = await this.ctx.storage.get<string[]>('queued-signals') ?? []
       if (queued.length >= 8) { sender.close(1013, 'Waiting for paired device'); return }
       queued.push(raw); await this.ctx.storage.put('queued-signals', queued)

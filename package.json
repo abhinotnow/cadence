@@ -4,9 +4,10 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --host 0.0.0.0",
+    "dev": "vite",
+    "dev:lan": "vite --host 0.0.0.0",
     "build": "tsc -b && vite build",
-    "preview": "vite preview --host 0.0.0.0",
+    "preview": "vite preview",
     "ios:sync": "npm run build && cap sync ios",
     "ios:open": "cap open ios",
     "ios:run": "npm run build && cap sync ios && cap run ios"
@@ -22,14 +23,16 @@
     "lucide-react": "^0.468.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "tailwindcss": "^4.1.11",
-    "vite": "^7.0.0"
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "tailwindcss": "^4.1.11"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.6.3",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "agentation": "^3.1.2",
-    "typescript": "~5.8.3"
+    "typescript": "~5.8.3",
+    "vite": "^7.3.8"
   }
 }

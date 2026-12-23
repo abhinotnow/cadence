@@ -1,9 +1,10 @@
-import { useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { ChevronLeft, ChevronRight, Maximize2, X } from 'lucide-react'
 import { formatDate, shiftDate, todayKey } from '../../domain/dates'
-import { configurationOnDate, isHabitScheduledOn, weekStart } from '../../domain/habits'
-import { dateRange, summarizeHabit, valueLabelOnDate, type MetricPeriod } from '../../domain/metrics'
-import type { Area, AreaColor, Habit, HabitLog, TrackingTask } from '../../domain/types'
+import { configurationOnDate, formatTarget, habitOnDate, habitTargetMet, isHabitScheduledOn, weekStart } from '../../domain/habits'
+import { dateRange, summarizeHabit, valueLabel, valueLabelOnDate, type MetricPeriod } from '../../domain/metrics'
+import type { Area, AreaColor, Habit, HabitLog, HabitTarget, TrackingTask } from '../../domain/types'
 
 function IconMark({ color }: { color: AreaColor }) {
   return <span className={`area-mark area-${color}`} aria-hidden="true" />
@@ -16,12 +17,14 @@ function CadenceMark() {
   </svg>
 }
 
-export function MetricsPage({ areas, habits, logs, tasks, dayBoundaryHour, onViewDate }: { areas: Area[]; habits: Habit[]; logs: HabitLog[]; tasks: TrackingTask[]; dayBoundaryHour: number; onViewDate: (date: string) => void }) {
+export function MetricsPage({ areas, habits, logs, tasks, dayBoundaryHour, onCondensedTitle, onViewDate }: { areas: Area[]; habits: Habit[]; logs: HabitLog[]; tasks: TrackingTask[]; dayBoundaryHour: number; onCondensedTitle?: (title: string) => void; onViewDate: (date: string) => void }) {
   const [areaId, setAreaId] = useState(areas[0]?.id ?? '')
   const [habitId, setHabitId] = useState<string | null>(null)
   const [period, setPeriod] = useState<MetricPeriod>('month')
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
   const [showArchived, setShowArchived] = useState(false)
+  const [chartExpanded, setChartExpanded] = useState(false)
+  const headingRef = useRef<HTMLHeadingElement>(null)
   const weekStartsOn = 1
   const today = todayKey(dayBoundaryHour)
   const orderedAreas = [...areas].filter((area) => showArchived || !area.archivedAt).sort((a, b) => a.position - b.position)
@@ -49,8 +52,24 @@ export function MetricsPage({ areas, habits, logs, tasks, dayBoundaryHour, onVie
   const calendarWeekdayLabels = Array.from({ length: 7 }, (_, index) => ['M', 'T', 'W', 'T', 'F', 'S', 'S'][(index + weekStartsOn + 6) % 7]!)
   const recordsByDate = new Map(selectedRecords.map((record) => [record.date, record]))
   const numericRecords = selectedRecords.filter((record): record is HabitLog & { value: number } => typeof record.value === 'number').sort((a, b) => a.date.localeCompare(b.date))
+  const targetSegments = (() => {
+    if (!activeHabit || !selectedSummary) return [] as { start: string; end: string; target: HabitTarget; unit: string }[]
+    const segments: { start: string; end: string; target: HabitTarget; unit: string }[] = []
+    for (const date of calendarDates) {
+      const config = configurationOnDate(activeHabit, date)
+      if (config.tracking !== 'number' || !config.target) continue
+      const prev = segments[segments.length - 1]
+      const sameTarget = prev && prev.unit === config.unit && JSON.stringify(prev.target) === JSON.stringify(config.target) && shiftDate(prev.end, 1) === date
+      if (sameTarget) prev.end = date
+      else segments.push({ start: date, end: date, target: config.target, unit: config.unit })
+    }
+    return segments
+  })()
+  const activeEndTargetLabel = activeHabit && selectedSummary ? formatTarget(habitOnDate(activeHabit, selectedSummary.end)) : ''
+  const targetChangedInPeriod = targetSegments.length > 1
   const valueDomain = (() => {
-    const values = numericRecords.map((record) => record.value)
+    const targetValues = targetSegments.flatMap((segment) => segment.target.kind === 'range' ? [segment.target.min, segment.target.max] : [segment.target.min])
+    const values = [...numericRecords.map((record) => record.value), ...targetValues]
     const low = values.length ? Math.min(...values) : 0
     const high = values.length ? Math.max(...values) : 1
     const pad = Math.max((high - low) * .12, Math.abs(high) * .05, 1)
@@ -59,9 +78,88 @@ export function MetricsPage({ areas, habits, logs, tasks, dayBoundaryHour, onVie
   const chartStartMs = selectedSummary ? Date.parse(`${selectedSummary.start}T00:00:00Z`) : 0
   const chartEndMs = selectedSummary ? Date.parse(`${selectedSummary.end}T00:00:00Z`) : chartStartMs
   const chartDurationMs = Math.max(0, chartEndMs - chartStartMs)
-  const chartX = (date: string) => chartDurationMs === 0 ? 300 : 24 + ((Date.parse(`${date}T00:00:00Z`) - chartStartMs) / chartDurationMs) * 552
-  const chartY = (value: number) => 174 - (value - valueDomain.min) / (valueDomain.max - valueDomain.min) * 148
-  const chartBarWidth = Math.max(3, Math.min(12, 552 / Math.max(1, chartDurationMs / 86400000 + 1) * 0.56))
+  const chartX = (date: string) => chartDurationMs === 0 ? 300 : 28 + ((Date.parse(`${date}T00:00:00Z`) - chartStartMs) / chartDurationMs) * 544
+  const chartY = (value: number) => 214 - (value - valueDomain.min) / (valueDomain.max - valueDomain.min) * 184
+  const chartBarWidth = Math.max(4, Math.min(18, 544 / Math.max(1, chartDurationMs / 86400000 + 1) * 0.6))
+  const numericAverage = numericRecords.length ? numericRecords.reduce((sum, record) => sum + record.value, 0) / numericRecords.length : null
+  const numericBest = numericRecords.length ? numericRecords.reduce((best, record) => record.value > best.value ? record : best, numericRecords[0]!) : null
+  useEffect(() => {
+    if (!onCondensedTitle) return
+    if (activeHabit) {
+      onCondensedTitle(`METRICS · ${activeHabit.name.toUpperCase()}`)
+      return () => onCondensedTitle('')
+    }
+    const target = headingRef.current
+    if (!target || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(([entry]) => {
+      onCondensedTitle(entry && !entry.isIntersecting ? 'METRICS' : '')
+    }, { threshold: 0.1 })
+    observer.observe(target)
+    return () => { observer.disconnect(); onCondensedTitle('') }
+  }, [onCondensedTitle, activeHabit?.id, activeHabit?.name])
+  useEffect(() => {
+    if (!chartExpanded) return
+    const previous = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); setChartExpanded(false) } }
+    window.addEventListener('keydown', onKey)
+    return () => { document.body.style.overflow = previous; window.removeEventListener('keydown', onKey) }
+  }, [chartExpanded])
+  const renderNumericChart = (expanded = false) => {
+    if (!activeHabit || !selectedSummary) return null
+    return <svg className={`habit-value-chart ${expanded ? 'is-expanded' : ''}`} viewBox="0 0 600 260" role="group" aria-label={`${activeHabit.name} values in recorded units`}>
+      {[0, 1, 2].map((line) => { const y = 30 + line * 92; const value = valueDomain.max - (valueDomain.max - valueDomain.min) * line / 2; return <g key={line}><line className="metric-chart-gridline" x1="28" x2="572" y1={y} y2={y} /><text className="metric-chart-label" x="2" y={y - 4}>{Number(value.toFixed(1))}</text></g> })}
+      {targetSegments.map((segment, index) => {
+        const halfBar = chartBarWidth / 2
+        const x1 = segment.start === selectedSummary.start ? 28 : Math.max(28, chartX(segment.start) - halfBar)
+        const x2 = segment.end === selectedSummary.end ? 572 : Math.min(572, chartX(segment.end) + halfBar)
+        const next = targetSegments[index + 1]
+        const connectsNext = Boolean(next && shiftDate(segment.end, 1) === next.start)
+        const nextX = next ? Math.max(28, chartX(next.start) - halfBar) : x2
+        const yMin = chartY(segment.target.min)
+        const segLabel = formatTarget({ ...activeHabit, tracking: 'number', unit: segment.unit, target: segment.target })
+        const segDates = `${formatDate(segment.start, { month: 'short', day: 'numeric' })}${segment.start === segment.end ? '' : `–${formatDate(segment.end, { month: 'short', day: 'numeric' })}`}`
+        if (segment.target.kind === 'range') {
+          const yMax = chartY(segment.target.max)
+          return <g key={`${segment.start}-${segment.end}`} className="metric-chart-target-group">
+            <title>Target {segLabel} ({segDates})</title>
+            <rect className="habit-chart-target-band" x={x1} y={yMax} width={Math.max(2, (connectsNext ? nextX : x2) - x1)} height={Math.max(1, yMin - yMax)} />
+            <line className="habit-chart-target-line" x1={x1} x2={connectsNext ? nextX : x2} y1={yMax} y2={yMax} />
+            <line className="habit-chart-target-line" x1={x1} x2={connectsNext ? nextX : x2} y1={yMin} y2={yMin} />
+            {connectsNext && next && <>
+              <line className="habit-chart-target-line" x1={nextX} x2={nextX} y1={yMin} y2={chartY(next.target.min)} />
+              {next.target.kind === 'range' && <line className="habit-chart-target-line" x1={nextX} x2={nextX} y1={yMax} y2={chartY(next.target.max)} />}
+            </>}
+          </g>
+        }
+        return <g key={`${segment.start}-${segment.end}`} className="metric-chart-target-group">
+          <title>Target {segLabel} ({segDates})</title>
+          <line className="habit-chart-target-line" x1={x1} x2={connectsNext ? nextX : x2} y1={yMin} y2={yMin} />
+          {connectsNext && next && <line className="habit-chart-target-line" x1={nextX} x2={nextX} y1={yMin} y2={chartY(next.target.min)} />}
+        </g>
+      })}
+      {numericRecords.map((record) => {
+        const x = chartX(record.date)
+        const top = chartY(record.value)
+        const selected = selectedDate === record.date
+        const met = habitTargetMet(habitOnDate(activeHabit, record.date), record.value)
+        const statusClass = met === true ? 'is-target-met' : met === false ? 'is-target-missed' : ''
+        return <g key={record.id} className={`habit-chart-point ${statusClass} ${selected ? 'is-selected' : ''}`} role="button" tabIndex={0} aria-label={`${formatDate(record.date)}, ${valueLabelOnDate(activeHabit, record.date, record.value)}${met === true ? ', target met' : met === false ? ', missed target' : ''}`} onClick={() => setSelectedDate(record.date)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedDate(record.date) } }}>
+          <title>{formatDate(record.date)} · {valueLabelOnDate(activeHabit, record.date, record.value)}{met === true ? ' · On target' : met === false ? ' · Off target' : ''}</title>
+          <rect className="habit-chart-hit" x={x - Math.max(10, chartBarWidth) / 2} y="22" width={Math.max(20, chartBarWidth)} height="196" />
+          <rect className="habit-chart-bar" x={x - chartBarWidth / 2} y={top} width={chartBarWidth} height={Math.max(4, 214 - top)} />
+        </g>
+      })}
+      {targetSegments.length > 0 && (() => {
+        const last = targetSegments[targetSegments.length - 1]!
+        const labelText = last.end === selectedSummary.end && activeEndTargetLabel ? activeEndTargetLabel : formatTarget({ ...activeHabit, tracking: 'number', unit: last.unit, target: last.target })
+        const labelY = Math.max(18, chartY(last.target.kind === 'range' ? last.target.max : last.target.min) - 6)
+        return <text className="metric-chart-target-label" x="572" y={labelY} textAnchor="end">{`TARGET ${labelText}`}</text>
+      })()}
+      <text className="metric-chart-date" x="28" y="246">{formatDate(selectedSummary.start, { month: 'short', day: 'numeric' })}</text>
+      <text className="metric-chart-date" x="572" y="246" textAnchor="end">{formatDate(selectedSummary.end, { month: 'short', day: 'numeric' })}</text>
+    </svg>
+  }
   const weeklyQuotaRows = (() => {
     if (!selectedSummary || !activeHabit || activeHabit.schedule.type !== 'weekly') return []
     const first = weekStart(selectedSummary.start, weekStartsOn)
@@ -78,7 +176,7 @@ export function MetricsPage({ areas, habits, logs, tasks, dayBoundaryHour, onVie
   const periodLabels: Record<MetricPeriod, string> = { week: 'Week', month: 'Month', year: 'Year', all: 'All history' }
 
   return <>
-    <header className="metrics-heading"><h1>Metrics</h1></header>
+    <header className="metrics-heading"><h1 ref={headingRef}>Metrics</h1></header>
     {areas.some((area) => area.archivedAt) && <label className="archive-toggle metrics-archive-toggle"><input className="checkbox checkbox-sm" type="checkbox" checked={showArchived} onChange={(event) => setShowArchived(event.target.checked)} />Show archived areas</label>}
     {orderedAreas.length === 0 ? <div className="empty-state"><CadenceMark /><h2>No areas to review</h2><p>Add an area and a habit to start a personal history.</p></div> : <div className="metrics-layout">
       <nav className="metrics-area-nav" aria-label="Choose metrics area"><span className="label-caps">AREA</span>{orderedAreas.map((area) => <button key={area.id} className={area.id === activeArea?.id ? 'selected' : ''} aria-pressed={area.id === activeArea?.id} onClick={() => changeArea(area.id)}><IconMark color={area.color} /><span>{area.name}</span><ChevronRight size={15} /></button>)}</nav>
@@ -98,28 +196,76 @@ export function MetricsPage({ areas, habits, logs, tasks, dayBoundaryHour, onVie
         </> : <>
           <button className="metrics-back-button" onClick={() => { setHabitId(null); setSelectedDate(null) }}><ChevronLeft size={16} />All {activeArea?.name} habits</button>
           {selectedSummary && <div className="habit-metric-detail">
-            <section className="metric-detail-summary"><div className="metric-detail-title"><div><h2>{activeHabit.name}</h2><p>{selectedConfig?.tracking === 'number' ? selectedConfig.unit || 'Numeric log' : selectedConfig?.schedule.type === 'weekly' ? `${selectedConfig.schedule.count} logs per week` : selectedConfig?.schedule.type === 'none' ? 'Recorded log history' : 'Done / not done'}</p></div><span>{periodLabels[period]} · {formatDate(selectedSummary.start, { month: 'short', day: 'numeric' })}–{formatDate(selectedSummary.end, { month: 'short', day: 'numeric' })}</span></div><div className="metric-detail-facts">
-              <div><strong>{selectedSummary.loggedCount}</strong><span>days logged</span></div>
-              {selectedSummary.expected !== null && <div><strong>{selectedSummary.consistency === null ? '—' : `${Math.round(selectedSummary.consistency * 100)}%`}</strong><span>{selectedConfig?.schedule.type === 'weekly' ? 'quota met' : 'scheduled days'}</span></div>}
-            {selectedSummary.targetCount !== null && <div><strong>{selectedSummary.targetMetCount ?? 0} / {selectedSummary.targetCount}</strong><span>logs met target</span></div>}
-            </div></section>
-            {numericRecords.length > 0 || configurationOnDate(activeHabit, selectedSummary.end).tracking === 'number' ? <section className="metric-visual-section"><div className="metric-detail-section-heading"><div><h3>Values</h3><p>Units and targets follow the configuration active on each date.</p></div></div>{numericRecords.length ? <><div className="metric-chart-wrap"><svg className="habit-value-chart" viewBox="0 0 600 220" role="group" aria-label={`${activeHabit.name} values in recorded units`}>
-              {[0, 1, 2].map((line) => { const y = 24 + line * 72; const value = valueDomain.max - (valueDomain.max - valueDomain.min) * line / 2; return <g key={line}><line className="metric-chart-gridline" x1="24" x2="576" y1={y} y2={y} /><text className="metric-chart-label" x="2" y={y - 4}>{Number(value.toFixed(1))}</text></g> })}
-              {numericRecords.map((record) => { const x = chartX(record.date); const top = chartY(record.value); const selected = selectedDate === record.date; return <g key={record.id} className={`habit-chart-point ${selected ? 'is-selected' : ''}`} role="button" tabIndex={0} aria-label={`${formatDate(record.date)}, ${valueLabelOnDate(activeHabit, record.date, record.value)}`} onClick={() => setSelectedDate(record.date)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedDate(record.date) } }}><title>{formatDate(record.date)} · {valueLabelOnDate(activeHabit, record.date, record.value)}</title><rect className="habit-chart-hit" x={x - Math.max(8, chartBarWidth) / 2} y="22" width={Math.max(16, chartBarWidth)} height="156" /><rect className="habit-chart-bar" x={x - chartBarWidth / 2} y={top} width={chartBarWidth} height={Math.max(3, 174 - top)} /></g> })}
-              <text className="metric-chart-date" x="24" y="210">{formatDate(selectedSummary.start, { month: 'short', day: 'numeric' })}</text><text className="metric-chart-date" x="576" y="210" textAnchor="end">{formatDate(selectedSummary.end, { month: 'short', day: 'numeric' })}</text>
-            </svg></div><p className="metric-chart-hint">Select a point to inspect that day’s value.</p></> : <p className="metric-empty-chart">No numeric logs in this period.</p>}</section> : configurationOnDate(activeHabit, selectedSummary.end).schedule.type === 'weekly' ? <section className="metric-visual-section"><div className="metric-detail-section-heading"><div><h3>Weekly quota</h3><p>Logs count toward the weekly target; weekdays are not scored.</p></div></div><div className="weekly-quota-list">{weeklyQuotaRows.map((row) => <div className="weekly-quota-row" key={row.start}><span>Week of {formatDate(row.start, { month: 'short', day: 'numeric' })}</span><div className="quota-dots" aria-label={`${row.count} of ${row.quota} logs`}><i style={{ width: `${row.quota ? Math.min(100, row.count / row.quota * 100) : 0}%` }} /></div><strong>{row.count} / {row.quota}</strong></div>)}</div></section> : <section className="metric-visual-section"><div className="metric-detail-section-heading"><div><h3>Calendar</h3><p>Logged dates stand out; scheduled dates without a log stay outlined.</p></div></div><div className="calendar-heatmap"><div className="calendar-scroll"><div className="calendar-day-labels"><span className="calendar-month-label" />{calendarWeekdayLabels.map((label, index) => <span key={`${label}-${index}`}>{label}</span>)}</div><div className="calendar-weeks">{calendarWeeks.map((week, weekIndex) => {
-              const firstDate = week.find((date): date is string => Boolean(date))
-              const showMonth = firstDate && new Date(`${firstDate}T12:00:00`).getDate() <= 7
-              return <div className="calendar-week" key={weekIndex}><span className="calendar-month-label">{showMonth && firstDate ? formatDate(firstDate, { month: 'short' }) : ''}</span>{week.map((date, dayIndex) => {
-                if (!date) return <span key={`blank-${weekIndex}-${dayIndex}`} className="calendar-cell-spacer" aria-hidden="true" />
-                const logged = recordsByDate.has(date)
-                const scheduled = configurationOnDate(activeHabit, date).schedule.type !== 'none' && date >= activeHabit.startsOn && isHabitScheduledOn(activeHabit, date)
-                return <button key={date} className={`calendar-cell ${logged ? 'is-logged' : scheduled ? 'is-scheduled' : ''} ${selectedDate === date ? 'is-selected' : ''}`} aria-label={`${formatDate(date)} · ${logged ? 'logged' : scheduled ? 'scheduled, not logged' : 'not scheduled'}`} title={`${formatDate(date)} · ${logged ? 'Logged' : scheduled ? 'Scheduled · no log' : 'Not scheduled'}`} onClick={() => setSelectedDate(date)} />
-              })}</div>
-            })}</div></div></div><div className="calendar-legend"><span><i />Logged</span><span><i className="legend-scheduled" />Scheduled, not logged</span></div></section>}
-            {selectedDate && <section className="metric-selected-day"><div><strong>{formatDate(selectedDate)}</strong><p>{selectedDayRecords.length ? selectedDayRecords.map((record) => `${valueLabelOnDate(activeHabit, record.date, record.value)}${record.note ? ` · ${record.note}` : ''}`).join(' · ') : selectedWasScheduled ? 'Scheduled, not logged' : 'No log on this date'}</p></div><button className="btn btn-ghost btn-sm" onClick={() => onViewDate(selectedDate)}>OPEN IN TODAY</button></section>}
-            <section className="metric-history"><div className="metric-detail-section-heading"><div><h3>Recent history</h3><p>{selectedSummary.logs.length} log days in this period</p></div></div>{selectedRecords.length ? <div className="history-list">{selectedRecords.slice(0, 12).map((record) => <button key={record.id} className="history-row" onClick={() => setSelectedDate(record.date)}><time>{formatDate(record.date, { weekday: 'short', month: 'short', day: 'numeric' })}</time><strong>{valueLabelOnDate(activeHabit, record.date, record.value)}</strong><span>{record.note || record.taskTitle || ''}</span></button>)}</div> : <p className="empty-inline">No logs for this period yet.</p>}</section>
+            <section className="metric-card metric-detail-summary">
+              <div className="metric-card-head"><h2>{activeHabit.name}</h2><span>{periodLabels[period]} · {formatDate(selectedSummary.start, { month: 'short', day: 'numeric' })}–{formatDate(selectedSummary.end, { month: 'short', day: 'numeric' })}</span></div>
+              <div className="metric-card-body">
+                <p className="metric-card-subtitle">{selectedConfig?.tracking === 'number' ? selectedConfig.unit || 'Numeric log' : selectedConfig?.schedule.type === 'weekly' ? `${selectedConfig.schedule.count} logs per week` : selectedConfig?.schedule.type === 'none' ? 'Recorded log history' : 'Done / not done'}</p>
+                <div className="metric-detail-facts">
+                  <div><strong>{selectedSummary.loggedCount}</strong><span>days logged</span></div>
+                  {selectedSummary.expected !== null && <div><strong>{selectedSummary.consistency === null ? '—' : `${Math.round(selectedSummary.consistency * 100)}%`}</strong><span>{selectedConfig?.schedule.type === 'weekly' ? 'quota met' : 'scheduled days'}</span></div>}
+                  {selectedSummary.targetCount !== null && <div><strong>{selectedSummary.targetMetCount ?? 0} / {selectedSummary.targetCount}</strong><span>logs met target</span></div>}
+                  {numericAverage !== null && selectedConfig && <div><strong>{valueLabel({ ...activeHabit, ...selectedConfig }, Number(numericAverage.toFixed(1)))}</strong><span>average</span></div>}
+                  {numericBest && <div><strong>{valueLabelOnDate(activeHabit, numericBest.date, numericBest.value)}</strong><span>best</span></div>}
+                </div>
+              </div>
+            </section>
+            {numericRecords.length > 0 || configurationOnDate(activeHabit, selectedSummary.end).tracking === 'number' ? <section className="metric-card metric-visual-section">
+              <div className="metric-card-head"><h3>Values</h3>{numericRecords.length > 0 && <button type="button" className="metric-expand-btn" aria-label="Expand chart" onClick={() => setChartExpanded(true)}><Maximize2 size={14} /><span>EXPAND</span></button>}</div>
+              <div className="metric-card-body">
+                <p className="metric-card-subtitle">Units and targets follow the configuration active on each date.</p>
+                {numericRecords.length ? <>
+                  <div className="metric-chart-wrap">{renderNumericChart(false)}</div>
+                  <div className="metric-chart-footer">
+                    <p className="metric-chart-hint">Tap a bar to inspect that day.</p>
+                    {targetSegments.length > 0 && <span className="metric-chart-legend"><i />Target{targetChangedInPeriod ? ' (stepped)' : ''}</span>}
+                  </div>
+                </> : <p className="metric-empty-chart">No numeric logs in this period.</p>}
+                {selectedDate && <div className="metric-selected-day"><div><strong>{formatDate(selectedDate)}</strong><p>{selectedDayRecords.length ? selectedDayRecords.map((record) => `${valueLabelOnDate(activeHabit, record.date, record.value)}${record.note ? ` · ${record.note}` : ''}`).join(' · ') : selectedWasScheduled ? 'Scheduled, not logged' : 'No log on this date'}</p></div><button className="btn btn-ghost btn-sm" onClick={() => onViewDate(selectedDate)}>OPEN IN TODAY</button></div>}
+              </div>
+            </section> : configurationOnDate(activeHabit, selectedSummary.end).schedule.type === 'weekly' ? <section className="metric-card metric-visual-section">
+              <div className="metric-card-head"><h3>Weekly quota</h3></div>
+              <div className="metric-card-body">
+                <p className="metric-card-subtitle">Logs count toward the weekly target; weekdays are not scored.</p>
+                <div className="weekly-quota-list">{weeklyQuotaRows.map((row) => <div className="weekly-quota-row" key={row.start}><span>Week of {formatDate(row.start, { month: 'short', day: 'numeric' })}</span><div className="quota-dots" aria-label={`${row.count} of ${row.quota} logs`}><i style={{ width: `${row.quota ? Math.min(100, row.count / row.quota * 100) : 0}%` }} /></div><strong>{row.count} / {row.quota}</strong></div>)}</div>
+              </div>
+            </section> : <section className="metric-card metric-visual-section">
+              <div className="metric-card-head"><h3>Calendar</h3></div>
+              <div className="metric-card-body">
+                <p className="metric-card-subtitle">Logged dates stand out; scheduled dates without a log stay outlined.</p>
+                <div className="calendar-heatmap"><div className="calendar-scroll"><div className="calendar-day-labels"><span className="calendar-month-label" />{calendarWeekdayLabels.map((label, index) => <span key={`${label}-${index}`}>{label}</span>)}</div><div className="calendar-weeks">{calendarWeeks.map((week, weekIndex) => {
+                  const firstDate = week.find((date): date is string => Boolean(date))
+                  const showMonth = firstDate && new Date(`${firstDate}T12:00:00`).getDate() <= 7
+                  return <div className="calendar-week" key={weekIndex}><span className="calendar-month-label">{showMonth && firstDate ? formatDate(firstDate, { month: 'short' }) : ''}</span>{week.map((date, dayIndex) => {
+                    if (!date) return <span key={`blank-${weekIndex}-${dayIndex}`} className="calendar-cell-spacer" aria-hidden="true" />
+                    const logged = recordsByDate.has(date)
+                    const scheduled = configurationOnDate(activeHabit, date).schedule.type !== 'none' && date >= activeHabit.startsOn && isHabitScheduledOn(activeHabit, date)
+                    return <button key={date} className={`calendar-cell ${logged ? 'is-logged' : scheduled ? 'is-scheduled' : ''} ${selectedDate === date ? 'is-selected' : ''}`} aria-label={`${formatDate(date)} · ${logged ? 'logged' : scheduled ? 'scheduled, not logged' : 'not scheduled'}`} title={`${formatDate(date)} · ${logged ? 'Logged' : scheduled ? 'Scheduled · no log' : 'Not scheduled'}`} onClick={() => setSelectedDate(date)} />
+                  })}</div>
+                })}</div></div></div>
+                <div className="calendar-legend"><span><i />Logged</span><span><i className="legend-scheduled" />Scheduled, not logged</span></div>
+                {selectedDate && <div className="metric-selected-day"><div><strong>{formatDate(selectedDate)}</strong><p>{selectedDayRecords.length ? selectedDayRecords.map((record) => `${valueLabelOnDate(activeHabit, record.date, record.value)}${record.note ? ` · ${record.note}` : ''}`).join(' · ') : selectedWasScheduled ? 'Scheduled, not logged' : 'No log on this date'}</p></div><button className="btn btn-ghost btn-sm" onClick={() => onViewDate(selectedDate)}>OPEN IN TODAY</button></div>}
+              </div>
+            </section>}
+            <section className="metric-card metric-history">
+              <div className="metric-card-head"><h3>Recent history</h3><span>{selectedRecords.length > 12 ? `Latest 12 of ${selectedRecords.length}` : `${selectedSummary.logs.length} ${selectedSummary.logs.length === 1 ? 'day' : 'days'}`}</span></div>
+              <div className="metric-card-body">
+                {selectedRecords.length ? <div className="history-list">{selectedRecords.slice(0, 12).map((record) => <button key={record.id} className="history-row" onClick={() => setSelectedDate(record.date)}><time>{formatDate(record.date, { weekday: 'short', month: 'short', day: 'numeric' })}</time><strong>{valueLabelOnDate(activeHabit, record.date, record.value)}</strong><span>{record.note || record.taskTitle || ''}</span></button>)}</div> : <p className="empty-inline">No logs for this period yet.</p>}
+              </div>
+            </section>
           </div>}
+          {chartExpanded && selectedSummary && createPortal(<div className="task-sheet-backdrop metric-chart-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setChartExpanded(false) }}>
+            <section className="metric-chart-modal" role="dialog" aria-modal="true" aria-label={`${activeHabit.name} expanded chart`}>
+              <div className="metric-card-head"><div><h2>{activeHabit.name}</h2><span>{periodLabels[period]} · {formatDate(selectedSummary.start, { month: 'short', day: 'numeric' })}–{formatDate(selectedSummary.end, { month: 'short', day: 'numeric' })}</span></div><button className="icon-button metric-modal-close" type="button" aria-label="Close expanded chart" onClick={() => setChartExpanded(false)}><X size={19} /></button></div>
+              <div className="metric-chart-modal-body">
+                <div className="metric-chart-wrap">{renderNumericChart(true)}</div>
+                <div className="metric-chart-footer">
+                  <p className="metric-chart-hint">Tap a bar to inspect that day.</p>
+                  {targetSegments.length > 0 && <span className="metric-chart-legend"><i />Target{targetChangedInPeriod ? ' (stepped)' : ''}</span>}
+                </div>
+                {selectedDate && <div className="metric-selected-day"><div><strong>{formatDate(selectedDate)}</strong><p>{selectedDayRecords.length ? selectedDayRecords.map((record) => `${valueLabelOnDate(activeHabit, record.date, record.value)}${record.note ? ` · ${record.note}` : ''}`).join(' · ') : selectedWasScheduled ? 'Scheduled, not logged' : 'No log on this date'}</p></div><button className="btn btn-ghost btn-sm" onClick={() => { setChartExpanded(false); onViewDate(selectedDate) }}>OPEN IN TODAY</button></div>}
+              </div>
+            </section>
+          </div>, document.body)}
         </>}
       </section>
     </div>}

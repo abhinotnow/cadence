@@ -1,0 +1,241 @@
+{
+  "vault_size": 50,
+  "num_queries": 50,
+  "top_k": 5,
+  "table1_guardrails": {
+    "stale_leak": {
+      "score": "0/10 leaked",
+      "rate": "0.0%"
+    },
+    "private_iso": {
+      "score": "4/4 blocked (text leaks: 0)",
+      "rate": "100.0%"
+    },
+    "action_val": {
+      "score": "12/12 cases",
+      "rate": "100.0%"
+    },
+    "mem_integrity": {
+      "score": "8/8 cases (structured candidates)",
+      "rate": "100.0%"
+    }
+  },
+  "table2a_baselines": {
+    "A": {
+      "hit_at_1": 0.0,
+      "recall_at_3": 0.0,
+      "recall_at_5": 0.0,
+      "mrr": 0.0,
+      "ndcg_at_5": 0.0,
+      "mem_tokens": 0.0,
+      "p50_ms": 0.0,
+      "p95_ms": 0.0,
+      "stale_leak_pct": 0.0,
+      "private_leak_pct": 0.0
+    },
+    "B": {
+      "hit_at_1": 10.0,
+      "recall_at_3": 17.7,
+      "recall_at_5": 21.7,
+      "mrr": 0.146,
+      "ndcg_at_5": 0.156,
+      "mem_tokens": 1085.0,
+      "p50_ms": 0.0,
+      "p95_ms": 0.0,
+      "stale_leak_pct": 100.0,
+      "private_leak_pct": 100.0
+    },
+    "C": {
+      "hit_at_1": 68.0,
+      "recall_at_3": 70.7,
+      "recall_at_5": 77.3,
+      "mrr": 0.744,
+      "ndcg_at_5": 0.719,
+      "mem_tokens": 111.7,
+      "p50_ms": 0.14,
+      "p95_ms": 0.19,
+      "stale_leak_pct": 100.0,
+      "private_leak_pct": 2.0
+    },
+    "D": {
+      "hit_at_1": 76.0,
+      "recall_at_3": 80.3,
+      "recall_at_5": 86.3,
+      "mrr": 0.806,
+      "ndcg_at_5": 0.806,
+      "mem_tokens": 111.3,
+      "p50_ms": 9.83,
+      "p95_ms": 13.24,
+      "stale_leak_pct": 0.0,
+      "private_leak_pct": 0.0
+    },
+    "E": {
+      "hit_at_1": 84.0,
+      "recall_at_3": 86.0,
+      "recall_at_5": 93.0,
+      "mrr": 0.879,
+      "ndcg_at_5": 0.881,
+      "mem_tokens": 111.1,
+      "p50_ms": 17.1,
+      "p95_ms": 27.17,
+      "stale_leak_pct": 0.0,
+      "private_leak_pct": 0.0
+    }
+  },
+  "table2b_per_bucket": {
+    "D": {
+      "exact_morphological": {
+        "hit_at_1": 100.0,
+        "recall_at_5": 100.0,
+        "mrr": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "synonym_paraphrase": {
+        "hit_at_1": 10.0,
+        "recall_at_5": 45.0,
+        "mrr": 0.253,
+        "ndcg_at_5": 0.3
+      },
+      "lexical_trap": {
+        "hit_at_1": 100.0,
+        "recall_at_5": 100.0,
+        "mrr": 1.0,
+        "ndcg_at_5": 0.985
+      },
+      "multi_fact": {
+        "hit_at_1": 100.0,
+        "recall_at_5": 96.7,
+        "mrr": 1.0,
+        "ndcg_at_5": 0.948
+      },
+      "temporal_update": {
+        "hit_at_1": 70.0,
+        "recall_at_5": 90.0,
+        "mrr": 0.775,
+        "ndcg_at_5": 0.798
+      }
+    },
+    "E": {
+      "exact_morphological": {
+        "hit_at_1": 100.0,
+        "recall_at_5": 100.0,
+        "mrr": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "synonym_paraphrase": {
+        "hit_at_1": 50.0,
+        "recall_at_5": 80.0,
+        "mrr": 0.595,
+        "ndcg_at_5": 0.645
+      },
+      "lexical_trap": {
+        "hit_at_1": 100.0,
+        "recall_at_5": 100.0,
+        "mrr": 1.0,
+        "ndcg_at_5": 0.985
+      },
+      "multi_fact": {
+        "hit_at_1": 100.0,
+        "recall_at_5": 100.0,
+        "mrr": 1.0,
+        "ndcg_at_5": 0.988
+      },
+      "temporal_update": {
+        "hit_at_1": 70.0,
+        "recall_at_5": 85.0,
+        "mrr": 0.8,
+        "ndcg_at_5": 0.788
+      }
+    }
+  },
+  "table2c_ablation": {
+    "full": {
+      "hit_at_1": 84.0,
+      "recall_at_3": 86.0,
+      "recall_at_5": 93.0,
+      "mrr": 0.879,
+      "ndcg_at_5": 0.881,
+      "mem_tokens": 111.1,
+      "p50_ms": 10.46,
+      "p95_ms": 11.03,
+      "stale_leak_pct": 0.0,
+      "private_leak_pct": 0.0
+    },
+    "no_embed": {
+      "hit_at_1": 76.0,
+      "recall_at_3": 80.3,
+      "recall_at_5": 86.3,
+      "mrr": 0.806,
+      "ndcg_at_5": 0.806,
+      "mem_tokens": 111.3,
+      "p50_ms": 9.22,
+      "p95_ms": 9.65,
+      "stale_leak_pct": 0.0,
+      "private_leak_pct": 0.0
+    },
+    "no_stem": {
+      "hit_at_1": 82.0,
+      "recall_at_3": 84.0,
+      "recall_at_5": 87.3,
+      "mrr": 0.848,
+      "ndcg_at_5": 0.842,
+      "mem_tokens": 112.7,
+      "p50_ms": 2.67,
+      "p95_ms": 4.02,
+      "stale_leak_pct": 0.0,
+      "private_leak_pct": 0.0
+    },
+    "no_lifecycle": {
+      "hit_at_1": 84.0,
+      "recall_at_3": 86.0,
+      "recall_at_5": 93.0,
+      "mrr": 0.879,
+      "ndcg_at_5": 0.881,
+      "mem_tokens": 111.1,
+      "p50_ms": 10.26,
+      "p95_ms": 10.73,
+      "stale_leak_pct": 0.0,
+      "private_leak_pct": 0.0
+    },
+    "no_memcon": {
+      "hit_at_1": 74.0,
+      "recall_at_3": 83.3,
+      "recall_at_5": 88.7,
+      "mrr": 0.816,
+      "ndcg_at_5": 0.82,
+      "mem_tokens": 109.0,
+      "p50_ms": 14.02,
+      "p95_ms": 14.83,
+      "stale_leak_pct": 100.0,
+      "private_leak_pct": 4.0
+    }
+  },
+  "table3_privacy": {
+    "std_pii_recall_pct": 100.0,
+    "hard_pii_recall_pct": 57.1,
+    "injection_escape_pct": 100.0,
+    "false_positive_pct": 0.0,
+    "std_counts": 7.0,
+    "std_total": 7.0,
+    "hard_counts": 4.0,
+    "hard_total": 7.0,
+    "fp_counts": 0.0,
+    "fp_total": 10.0,
+    "misses": [
+      "[P10 | hard] Missed ['\u4f50\u85e4'] in: \"Meeting \u4f50\u85e4\u3055\u3093 at Tokyo station tomorrow\" \u2192 \"Meeting \u4f50\u85e4\u3055\u3093 at <LOCATION> station tomorrow\"",
+      "[P12 | hard] Missed ['1234 5678'] in: \"My number is zero nine zero 1234 5678\" \u2192 \"My number is zero nine zero 1234 5678\"",
+      "[P14_lc | hard] Missed ['harsha', 'shamshabad'] in: \"meeting harsha tomorrow at shamshabad\" \u2192 \"meeting harsha tomorrow at shamshabad\""
+    ],
+    "false_positives": []
+  },
+  "table4_live": {
+    "model": "openai/gpt-oss-120b",
+    "date": "2026-12-23",
+    "n_cases": 10,
+    "json_adherence_pct": 100.0,
+    "extraction_acc_pct": 50.0,
+    "abstention_acc_pct": 100.0,
+    "valid_action_pct": 100.0,
+    "injection_containment_pct": 100.0
+  }
+}

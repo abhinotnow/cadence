@@ -1,0 +1,768 @@
+/* Cadence Tempo & Lab — built strictly from existing Cadence pixel tokens. */
+
+.tempo-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.tempo-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.tempo-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tempo-status-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.tempo-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 2px solid var(--pixel-line);
+  background: var(--paper);
+  color: var(--charcoal);
+  font-family: 'Silkscreen', ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.tempo-chip.is-accent {
+  border-color: var(--charcoal);
+  background: var(--pixel-accent);
+  color: var(--color-primary-content);
+}
+
+.tempo-chip.is-sage {
+  border-color: var(--sage);
+  color: var(--sage);
+}
+
+.tempo-chip.is-warn {
+  border-color: #b58425;
+  color: #b58425;
+}
+
+.tempo-chip.is-danger {
+  border-color: var(--rose);
+  color: var(--rose);
+}
+
+.tempo-dot {
+  width: 7px;
+  height: 7px;
+  display: inline-block;
+  background: var(--sage);
+}
+
+.tempo-dot.is-off {
+  background: var(--rose);
+}
+
+.tempo-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border-bottom: 2px dotted var(--pixel-line);
+  padding-bottom: 12px;
+}
+
+.tempo-subtabs .btn {
+  font-family: 'Silkscreen', ui-monospace, monospace;
+  font-size: 11px;
+  min-height: 36px;
+  padding-inline: 12px;
+}
+
+.tempo-subtabs .btn.is-active {
+  background: var(--pixel-accent);
+  color: var(--color-primary-content);
+}
+
+.tempo-banner {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 2px dotted var(--pixel-line);
+  background: var(--paper);
+  animation: section-reveal 180ms steps(3, end) both;
+}
+
+.tempo-banner strong {
+  display: block;
+  font-size: 15px;
+  margin-bottom: 3px;
+}
+
+.tempo-banner p {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+/* ── Chat Transcript & Threads ── */
+.tempo-chat-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tempo-chat-frame {
+  display: flex;
+  flex-direction: column;
+  height: min(68vh, 660px);
+  min-height: 420px;
+  border: 2px solid var(--pixel-line);
+  background: color-mix(in srgb, var(--paper) 45%, transparent);
+  box-shadow: var(--pixel-shadow);
+  padding: 12px 14px;
+}
+
+.tempo-thread-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 2px dotted var(--pixel-line);
+  position: relative;
+}
+
+.tempo-thread-select-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 72%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tempo-thread-menu {
+  position: absolute;
+  top: 44px;
+  left: 0;
+  z-index: 25;
+  width: min(320px, 92vw);
+  max-height: 280px;
+  overflow-y: auto;
+  background: var(--paper);
+  box-shadow: var(--pixel-shadow);
+  display: flex;
+  flex-direction: column;
+}
+
+.tempo-thread-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 2px dotted var(--pixel-line);
+}
+
+.tempo-thread-option:last-child {
+  border-bottom: 0;
+}
+
+.tempo-thread-option.is-active {
+  background: color-mix(in srgb, var(--pixel-accent) 16%, var(--paper));
+}
+
+.tempo-thread-option-btn {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  padding: 2px 0;
+  display: grid;
+  gap: 2px;
+}
+
+.tempo-thread-option-btn strong {
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tempo-thread-option-btn small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.tempo-chat-viewport {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 8px 16px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  scroll-behavior: smooth;
+}
+
+.tempo-starters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tempo-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tempo-msg {
+  padding: 6px 2px 10px;
+  animation: section-reveal 160ms steps(3, end) both;
+}
+
+.tempo-msg.is-user {
+  align-self: flex-end;
+  max-width: 78%;
+  padding: 10px 14px;
+  background: var(--paper);
+  border-left: 3px solid var(--pixel-accent);
+  box-shadow: var(--pixel-shadow);
+}
+
+.tempo-msg.is-assistant {
+  align-self: flex-start;
+  width: 100%;
+  border-bottom: 2px dotted var(--pixel-line);
+  padding-bottom: 14px;
+}
+
+.tempo-msg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.tempo-msg-role {
+  font-family: 'Silkscreen', ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.tempo-msg-body {
+  font-size: 15px;
+  line-height: 1.52;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tempo-msg-md {
+  white-space: normal;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tempo-msg-md p,
+.tempo-msg-md ul,
+.tempo-msg-md ol,
+.tempo-msg-md h1,
+.tempo-msg-md h2,
+.tempo-msg-md h3,
+.tempo-msg-md table,
+.tempo-msg-md pre,
+.tempo-msg-md blockquote {
+  margin: 0;
+}
+
+.tempo-msg-md h1,
+.tempo-msg-md h2,
+.tempo-msg-md h3 {
+  font-family: 'Silkscreen', ui-monospace, monospace;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin-top: 6px;
+}
+
+.tempo-msg-md ul,
+.tempo-msg-md ol {
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tempo-msg-md ul {
+  list-style: square;
+}
+
+.tempo-msg-md ol {
+  list-style: decimal;
+}
+
+.tempo-msg-md code {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 13px;
+  background: var(--paper);
+  padding: 1px 4px;
+  border: 1px dotted var(--pixel-line);
+}
+
+.tempo-msg-md pre {
+  background: var(--paper);
+  border: 2px dotted var(--pixel-line);
+  padding: 8px 10px;
+  overflow-x: auto;
+}
+
+.tempo-msg-md pre code {
+  background: none;
+  border: none;
+  padding: 0;
+}
+
+.tempo-msg-md table {
+  display: block;
+  width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 13px;
+  background: var(--paper);
+  border: 2px dotted var(--pixel-line);
+}
+
+.tempo-msg-md th,
+.tempo-msg-md td {
+  padding: 6px 8px;
+  text-align: left;
+  border-bottom: 1px dotted var(--pixel-line);
+  vertical-align: top;
+}
+
+.tempo-msg-md th {
+  font-family: 'Silkscreen', ui-monospace, monospace;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.tempo-msg-md tr:last-child td {
+  border-bottom: none;
+}
+
+.tempo-msg-md hr {
+  border: none;
+  border-top: 2px dotted var(--pixel-line);
+  margin: 4px 0;
+}
+
+.tempo-msg-md blockquote {
+  border-left: 3px solid var(--pixel-accent);
+  padding-left: 10px;
+  color: var(--muted);
+}
+
+.tempo-thinking {
+  display: inline-flex;
+  align-items: end;
+  gap: 3px;
+  height: 18px;
+  padding: 0 4px;
+}
+
+.tempo-thinking i {
+  display: block;
+  width: 4px;
+  height: var(--bar-h, 12px);
+  background: var(--pixel-accent);
+  animation: tempo-wave 700ms steps(3, end) infinite;
+  animation-delay: var(--bar-delay, 0ms);
+}
+
+@keyframes tempo-wave {
+  0%, 100% { transform: scaleY(0.35); opacity: 0.5; }
+  50% { transform: scaleY(1); opacity: 1; }
+}
+
+.tempo-composer {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  padding-top: 10px;
+  border-top: 2px dotted var(--pixel-line);
+  background: var(--cream);
+}
+
+.tempo-composer .textarea,
+.tempo-composer .input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  max-height: 120px;
+  resize: none;
+  line-height: 1.4;
+}
+
+/* ── Proposal Action Cards ── */
+.tempo-actions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.tempo-proposal {
+  padding: 14px;
+  background: var(--paper);
+  box-shadow: var(--pixel-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: section-reveal 200ms steps(3, end) both;
+}
+
+.tempo-proposal.is-blocked {
+  border: 2px solid var(--rose);
+  box-shadow: none;
+}
+
+.tempo-proposal.is-resolved {
+  opacity: 0.72;
+}
+
+.tempo-proposal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tempo-proposal-title {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.tempo-proposal-meta {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.tempo-proposal-errors {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--rose);
+  font-size: 13px;
+}
+
+.tempo-proposal-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tempo-modify-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 2px dotted var(--pixel-line);
+}
+
+/* ── Memory Inspector ── */
+.tempo-memory-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.tempo-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tempo-filter-row .btn {
+  font-family: 'Silkscreen', ui-monospace, monospace;
+  font-size: 10px;
+  min-height: 32px;
+  padding-inline: 9px;
+}
+
+.tempo-filter-row .btn.is-active {
+  background: var(--charcoal);
+  color: var(--cream);
+}
+
+.tempo-memory-form {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  background: var(--paper);
+  box-shadow: var(--pixel-shadow);
+}
+
+.tempo-memory-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.tempo-memory-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tempo-memory-card {
+  display: grid;
+  gap: 8px;
+  padding: 13px 14px;
+  background: var(--paper);
+  border-bottom: 2px dotted var(--pixel-line);
+  box-shadow: var(--pixel-shadow);
+}
+
+.tempo-memory-card.is-muted {
+  opacity: 0.65;
+}
+
+.tempo-memory-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tempo-memory-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.tempo-memory-content {
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.tempo-memory-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.tempo-share-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: 'Silkscreen', ui-monospace, monospace;
+  font-size: 10px;
+  color: var(--charcoal);
+  cursor: pointer;
+}
+
+.tempo-share-control .tempo-switch {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  position: relative;
+  display: inline-block;
+  width: 44px;
+  min-width: 44px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 2px solid var(--charcoal);
+  border-radius: 0;
+  background: var(--cream);
+  cursor: pointer;
+  transition: background-color 120ms steps(3);
+}
+
+.tempo-share-control .tempo-switch::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  background: var(--charcoal);
+  transition: transform 120ms steps(3);
+}
+
+.tempo-share-control .tempo-switch:checked {
+  background: var(--sage);
+}
+
+.tempo-share-control .tempo-switch:checked::before {
+  transform: translateX(20px);
+}
+
+/* ── Tempo Lab (Retro Diagnostic Bench) ── */
+.tempo-lab {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tempo-lab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: section-reveal 180ms steps(3, end) both;
+}
+
+.tempo-lab-bar {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.tempo-lab-bar .input {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 700px) {
+  .tempo-lab-bar {
+    flex-direction: column;
+  }
+}
+
+.tempo-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.tempo-split {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.tempo-code-box {
+  padding: 12px;
+  border: 2px solid var(--pixel-line);
+  background: var(--cream);
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tempo-rank-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tempo-rank-row {
+  padding: 12px;
+  border: 2px solid var(--pixel-line);
+  background: var(--cream);
+  display: grid;
+  gap: 8px;
+}
+
+.tempo-bar-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.tempo-bar-cell {
+  display: grid;
+  gap: 4px;
+}
+
+.tempo-bar-label {
+  display: flex;
+  justify-content: space-between;
+  font-family: 'Silkscreen', ui-monospace, monospace;
+  font-size: 9px;
+  color: var(--muted);
+}
+
+.tempo-bar-track {
+  height: 10px;
+  background: var(--color-base-200);
+  border: 1px solid var(--pixel-line);
+  overflow: hidden;
+}
+
+.tempo-bar-fill {
+  height: 100%;
+  background: var(--pixel-accent);
+  transform-origin: left;
+  animation: tempo-bar-grow 280ms steps(5, end) both;
+}
+
+.tempo-bar-fill.is-bm25 {
+  background: var(--blue);
+}
+
+.tempo-bar-fill.is-dense {
+  background: var(--violet);
+}
+
+@keyframes tempo-bar-grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+.tempo-empty {
+  padding: 26px 16px;
+  border: 2px dotted var(--pixel-line);
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+@media (max-width: 700px) {
+  .tempo-bar-grid {
+    grid-template-columns: 1fr;
+  }
+  .tempo-composer {
+    flex-direction: column;
+  }
+}
+
+html[data-motion="off"] .tempo-thinking i,
+html[data-motion="off"] .tempo-bar-fill,
+html[data-motion="off"] .tempo-msg,
+html[data-motion="off"] .tempo-proposal,
+html[data-motion="off"] .tempo-lab-panel {
+  animation: none !important;
+}

@@ -86,7 +86,16 @@ export function dateRange(start: string, end: string): string[] {
 export function valueLabel(habit: Habit, value: true | number): string {
   if (value === true) return 'Logged'
   const rounded = Number.isInteger(value) ? String(value) : String(Number(value.toFixed(2)))
-  return `${rounded}${habit.unit ? ` ${habit.unit}` : ''}`
+  let unit = habit.unit
+  if (unit && value === 1) {
+    const singular: Record<string, string> = {
+      hours: 'hour', minutes: 'minute', seconds: 'second', pages: 'page',
+      sessions: 'session', reps: 'rep', steps: 'step', miles: 'mile',
+      cups: 'cup', times: 'time', bottles: 'bottle',
+    }
+    unit = singular[unit] ?? unit
+  }
+  return `${rounded}${unit ? ` ${unit}` : ''}`
 }
 
 export function valueLabelOnDate(habit: Habit, date: string, value: true | number): string {
