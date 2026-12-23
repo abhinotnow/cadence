@@ -56,6 +56,18 @@ _ACTION_DESCRIPTIONS: dict[str, str] = {
     "reschedule_task": "Propose moving an existing task to a new date or time using exact dates from Today/Upcoming.",
 }
 
+def _strip_titles(obj: Any) -> Any:
+    if isinstance(obj, dict):
+        return {
+            k: _strip_titles(v)
+            for k, v in obj.items()
+            if not (k == "title" and isinstance(v, str))
+        }
+    if isinstance(obj, list):
+        return [_strip_titles(x) for x in obj]
+    return obj
+
+
 def _build_batch_action_tool() -> dict[str, Any]:
     """Single batch tool so models that ignore parallel_tool_calls can propose multiple actions in one turn."""
     variants: list[dict[str, Any]] = []
@@ -65,7 +77,7 @@ def _build_batch_action_tool() -> dict[str, Any]:
         for def_name, def_schema in schema.pop("$defs", {}).items():
             defs[def_name] = def_schema
         props = schema.setdefault("properties", {})
-        props["action_type"] = {"type": "string", "const": name}
+        props["action_type"] = {"type": "string", "enum": [name]}
         props["rationale"] = {"type": "string", "description": "Short 1-sentence reason shown to the user."}
         required = list(schema.get("required", []))
         if "action_type" not in required:
@@ -96,7 +108,7 @@ def _build_batch_action_tool() -> dict[str, Any]:
     return __build_tool(
         name="propose_actions",
         description="Propose one or more Cadence actions (areas, habits, tasks, skips, archives, reschedules) in a single call. Always include EVERY item the user asked for or confirmed. For days schedules, use integer weekdays only: 0=Sun, 1=Mon, 2=Tue, 3=Wed, 4=Thu, 5=Fri, 6=Sat.",
-        schema=params,
+        schema=_strip_titles(params),
     )
 
 
