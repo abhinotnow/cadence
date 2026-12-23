@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import {
   AlertTriangle, Archive, ChevronDown, ChevronLeft, ChevronRight, Download,
   GripVertical, HardDrive, KeyRound, Layers, Link2, Moon, Palette, Plus,
-  ShieldCheck, Sun, Upload,
+  ShieldCheck, Sparkles, Sun, Upload,
 } from 'lucide-react'
 import { applyVaultSnapshot, disableLiveVaultProtection, enableLiveVaultProtection, getLiveVaultProtectionStatus, loadVaultSnapshot, lockLiveVault, saveArea, saveHabit } from '../../data/database'
 import type { PeerSyncController } from '../../data/usePeerSync'
@@ -228,6 +228,21 @@ export function ManagePage({ data, sync, onRefresh, onAddArea, onSettings, onMes
             </span>
             <ChevronRight size={17} className="settings-nav-chevron" />
           </button>
+
+          <div className="settings-nav-item" role="group" aria-label="Tempo AI">
+            <span className="settings-nav-icon"><Sparkles size={18} /></span>
+            <span className="settings-nav-copy">
+              <strong>Tempo AI</strong>
+              <small>Optional planning assistant, memory, and Lab</small>
+            </span>
+            <input
+              className="toggle toggle-sm"
+              type="checkbox"
+              checked={data.settings.tempoEnabled ?? false}
+              aria-label="Enable Tempo AI"
+              onChange={(event) => void onSettings({ tempoEnabled: event.target.checked })}
+            />
+          </div>
         </nav>
 
         <div className="settings-danger-entry">
@@ -438,10 +453,6 @@ export function ManagePage({ data, sync, onRefresh, onAddArea, onSettings, onMes
           <div className="preference-row">
             <div><strong>Celebrations</strong><small>Sparks and completion finale in Lively.</small></div>
             <input className="toggle toggle-sm" type="checkbox" checked={data.settings.celebrationsEnabled ?? true} aria-label="Enable celebrations" onChange={(event) => void onSettings({ celebrationsEnabled: event.target.checked })} />
-          </div>
-          <div className="preference-row">
-            <div><strong>Tempo AI</strong><small>Show the optional planning assistant, memory, and Lab tab.</small></div>
-            <input className="toggle toggle-sm" type="checkbox" checked={data.settings.tempoEnabled ?? false} aria-label="Enable Tempo AI" onChange={(event) => void onSettings({ tempoEnabled: event.target.checked })} />
           </div>
           <div className="preference-row">
             <div><strong>Splash screen</strong></div>
