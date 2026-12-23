@@ -123,6 +123,7 @@ export type AppSettings = {
   restDayEnabled?: boolean
   restDayWeekday?: number
   weekStartsOn?: number
+  tempoEnabled?: boolean
   demoMode?: boolean
   vaultId?: string
 }

@@ -507,8 +507,11 @@ export default function App() {
   if (!data && error) return <main className="system-screen"><h1>Cadence could not open</h1><p>{error}</p><button className="btn" onClick={() => void refresh()}>Try again</button></main>
   if (!data) return <main className="launch-loading" aria-label="Loading Cadence" />
   if (error) return <main className="system-screen"><h1>Cadence could not open</h1><p>{error}</p><button className="btn" onClick={() => void refresh()}>Try again</button></main>
-  if (!data.settings.setupComplete) return <SetupScreen onComplete={async (areas, habits) => {
+  if (!data.settings.setupComplete) return <SetupScreen onComplete={async (areas, habits, tempoEnabled) => {
     await completeSetup(areas, habits)
+    if (tempoEnabled) {
+      await saveSettings({ ...(await loadAppData()).settings, tempoEnabled: true })
+    }
     await refresh()
   }} onRestore={async (snapshot) => {
     const restored = { ...snapshot, settings: { ...snapshot.settings, setupComplete: snapshot.settings.setupComplete || snapshot.areas.length > 0 || snapshot.habits.length > 0 } }
@@ -526,10 +529,11 @@ export default function App() {
     window.requestAnimationFrame(() => window.scrollTo({ top: tabScrollRef.current[next] ?? 0, behavior: 'instant' }))
   }
   const navigateToPage = switchPage
+  const tempoEnabled = data.settings.tempoEnabled ?? false
   const nav = [
     { id: 'today' as const, label: 'Today', icon: CalendarDays },
     { id: 'metrics' as const, label: 'Metrics', icon: BarChart3 },
-    { id: 'tempo' as const, label: 'Tempo', icon: Sparkles },
+    ...(tempoEnabled ? [{ id: 'tempo' as const, label: 'Tempo', icon: Sparkles }] : []),
     { id: 'manage' as const, label: 'Settings', icon: Settings2 },
   ]
 
@@ -545,7 +549,7 @@ export default function App() {
         {data.settings.demoMode && <div className="demo-banner" role="status"><div><strong>Sample workspace</strong><span>{confirmExitDemo ? 'Discard sample data and start a blank personal vault?' : 'Example records. Starting your own vault clears this sample workspace.'}</span></div>{confirmExitDemo ? <span className="inline-confirm"><button className="btn btn-ghost btn-sm" type="button" onClick={() => setConfirmExitDemo(false)}>Keep</button><button className="btn btn-sm inline-confirm-danger" type="button" onClick={() => { setConfirmExitDemo(false); void exitDemoMode().then(refresh) }}>Discard</button></span> : <button className="btn btn-ghost btn-sm" type="button" onClick={() => setConfirmExitDemo(true)}>Start my vault</button>}</div>}
         <div className={`tab-panel ${page === 'today' ? 'is-active' : ''}`} hidden={page !== 'today'}><TodayPage data={data} selectedDate={selectedDate} setSelectedDate={setSelectedDate} view={data.settings.todayView} onViewChange={(todayView) => void updateSettings({ todayView })} onOpenSettings={() => switchPage('manage')} onCondensedTitle={setTodayTitle} onQuickSync={sync.state.peers.length > 0 ? triggerQuickSync : undefined} syncBusy={sync.busy} onLog={persistLog} onToggle={toggleCheck} onCreateHabit={createHabit} onCreateTask={createTask} onCompleteTask={completeTask} onUncompleteTask={uncompleteTask} onUpdateTask={async (task, patch) => { await saveTask({ ...task, ...patch, updatedAt: Date.now() }); await refresh(); offerUndo(`${task.title} updated`, { successMessage: `${task.title} change undone`, run: async () => { await saveTask(task); await refresh() } }) }} onMoveTask={moveTask} onRestoreSkip={restoreSkippedHabit} onDeleteTask={async (task) => { await deleteTask(task.id); await refresh(); offerUndo('Task deleted', { successMessage: 'Task restored', run: async () => { await saveTask(task); await refresh() } }) }} onSaveAreaNote={async (areaId, content) => { await saveAreaNote({ id: `${areaId}:${selectedDate}`, areaId, date: selectedDate, content }); await refresh() }} /></div>
         <div className={`tab-panel ${page === 'metrics' ? 'is-active' : ''}`} hidden={page !== 'metrics'}><MetricsPage areas={data.areas} habits={data.habits} logs={data.logs} tasks={data.tasks} dayBoundaryHour={data.settings.dayBoundaryHour} onCondensedTitle={setMetricsTitle} onViewDate={(date) => { setSelectedDate(date); switchPage('today') }} /></div>
-        <div className={`tab-panel ${page === 'tempo' ? 'is-active' : ''}`} hidden={page !== 'tempo'}><TempoPage key={tempoResetKey} data={data} onCondensedTitle={setTempoTitle} onApproveAction={applyTempoAction} /></div>
+        {tempoEnabled && <div className={`tab-panel ${page === 'tempo' ? 'is-active' : ''}`} hidden={page !== 'tempo'}><TempoPage key={tempoResetKey} data={data} onCondensedTitle={setTempoTitle} onApproveAction={applyTempoAction} /></div>}
         <div className={`tab-panel ${page === 'manage' ? 'is-active' : ''}`} hidden={page !== 'manage'}><ManagePage data={data} sync={sync} onRefresh={refresh} onAddArea={addArea} onSettings={updateSettings} onMessage={setMessage} onWipeData={wipeLocalData} onCondensedTitle={setManageTitle} onLockVault={() => { lockLiveVault(); setData(null); setError(LIVE_VAULT_LOCKED) }} appIconPreview={appIconAsset(appIconVariant(data.settings.theme, data.settings.accent, data.settings.stylePack ?? 'pixel-cream', window.matchMedia('(prefers-color-scheme: dark)').matches), 'png')} /></div>
       </main>
       {message && <div className="status-message" role="status"><span>{message}</span>{undoAction && <button type="button" className="undo-button" onClick={() => void performUndo()}>UNDO</button>}<button type="button" aria-label="Dismiss" onClick={() => setMessage('')}><X size={14} /></button></div>}
@@ -558,7 +562,7 @@ export default function App() {
   </div>
 }
 
-function SetupScreen({ onComplete, onRestore, onDemo }: { onComplete: (areas: Area[], habits: Habit[]) => Promise<void>; onRestore: (snapshot: VaultSnapshot) => Promise<void>; onDemo: () => Promise<void> }) {
+function SetupScreen({ onComplete, onRestore, onDemo }: { onComplete: (areas: Area[], habits: Habit[], tempoEnabled: boolean) => Promise<void>; onRestore: (snapshot: VaultSnapshot) => Promise<void>; onDemo: () => Promise<void> }) {
   const [step, setStep] = useState<1 | 2 | 3>(1)
   const [selected, setSelected] = useState<string[]>([])
   const [customName, setCustomName] = useState('')
@@ -566,6 +570,7 @@ function SetupScreen({ onComplete, onRestore, onDemo }: { onComplete: (areas: Ar
   const [habits, setHabits] = useState<Habit[]>([])
   const [activeArea, setActiveArea] = useState('')
   const [addingHabit, setAddingHabit] = useState(false)
+  const [tempoEnabled, setTempoEnabled] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [restoreOpen, setRestoreOpen] = useState(false)
@@ -577,7 +582,7 @@ function SetupScreen({ onComplete, onRestore, onDemo }: { onComplete: (areas: Ar
     setActiveArea(created[0]?.id ?? '')
     setStep(2)
   }
-  const finish = async () => { setBusy(true); setError(''); try { await onComplete(areas, habits) } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not finish setup.') } finally { setBusy(false) } }
+  const finish = async () => { setBusy(true); setError(''); try { await onComplete(areas, habits, tempoEnabled) } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not finish setup.') } finally { setBusy(false) } }
   const exploreDemo = async () => { setBusy(true); setError(''); try { await onDemo() } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not load the sample workspace.') } finally { setBusy(false) } }
   return <main className="setup-screen">
     <div className="setup-progress" aria-label={`Step ${step} of 3`}><span className={step === 1 ? 'current' : 'complete'}>01 <small>AREAS</small></span><i /><span className={step === 2 ? 'current' : step > 2 ? 'complete' : ''}>02 <small>HABITS</small></span><i /><span className={step === 3 ? 'current' : ''}>03 <small>FUTURE WORK</small></span></div>
@@ -595,6 +600,10 @@ function SetupScreen({ onComplete, onRestore, onDemo }: { onComplete: (areas: Ar
       <div className="setup-actions"><button className="btn btn-primary" onClick={() => setStep(3)}>Continue<ChevronRight size={16} /></button><button className="btn btn-ghost btn-sm" onClick={() => setStep(1)}>Back</button><button className="btn btn-ghost btn-sm" onClick={() => void exploreDemo()} disabled={busy}>Explore sample data</button></div>
     </> : <>
       <section className="setup-reminder future-work-panel"><span className="future-work-badge">FUTURE WORK</span><p>Daily reminders</p><small>Available with a future native app build.</small></section>
+      <label className="setup-option" style={{ marginTop: 12 }}>
+        <input className="checkbox" type="checkbox" checked={tempoEnabled} onChange={(event) => setTempoEnabled(event.target.checked)} />
+        <span><strong>Enable Tempo AI (optional)</strong><br /><small>Adds the Tempo planning assistant, memory, and interactive Lab tab. You can turn this on or off anytime in Settings.</small></span>
+      </label>
       <div className="setup-actions"><button className="btn btn-primary" onClick={() => void finish()} disabled={busy}>{busy ? 'Saving…' : 'Start using Cadence'}<Check size={15} /></button><button className="btn btn-ghost btn-sm" onClick={() => setStep(2)}>Back</button><button className="btn btn-ghost btn-sm" onClick={() => void exploreDemo()} disabled={busy}>Explore sample data</button></div>
     </>}
     {error && <p className="form-error" role="alert">{error}</p>}

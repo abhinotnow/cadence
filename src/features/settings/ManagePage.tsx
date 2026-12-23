@@ -440,6 +440,10 @@ export function ManagePage({ data, sync, onRefresh, onAddArea, onSettings, onMes
             <input className="toggle toggle-sm" type="checkbox" checked={data.settings.celebrationsEnabled ?? true} aria-label="Enable celebrations" onChange={(event) => void onSettings({ celebrationsEnabled: event.target.checked })} />
           </div>
           <div className="preference-row">
+            <div><strong>Tempo AI</strong><small>Show the optional planning assistant, memory, and Lab tab.</small></div>
+            <input className="toggle toggle-sm" type="checkbox" checked={data.settings.tempoEnabled ?? false} aria-label="Enable Tempo AI" onChange={(event) => void onSettings({ tempoEnabled: event.target.checked })} />
+          </div>
+          <div className="preference-row">
             <div><strong>Splash screen</strong></div>
             <div className="join" role="group" aria-label="Splash screen preference">
               {(['off', 'quick', 'full'] as const).map((splash) => (

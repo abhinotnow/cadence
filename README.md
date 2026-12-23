@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <a href="https://cadence-sigma-plum.vercel.app/"><strong>Open App</strong></a> ·
-  <a href="https://cadence-sigma-plum.vercel.app/Cadence_Demo.html">Demo</a> ·
+  <a href="https://cadence-sigma-plum.vercel.app/Cadence_Demo.html"><strong>Open App</strong></a> ·
+  <a href="https://cadence-sigma-plum.vercel.app/">Demo</a> ·
   <a href="docs/EVALUATION.md">Evaluation Report</a> ·
   <a href="docs/DECISIONS.md">Notes & Decisions</a>
 </p>
@@ -59,7 +59,7 @@ flowchart LR
 
 ## Try the Lab (no API key needed)
 
-If you want to poke at the system yourself and try to break it, open the app and go to **`Tempo` → `LAB`**. It runs straight against the real backend privacy and retrieval pipeline with zero LLM calls:
+If you want to poke at the system yourself and try to break it, enable **Tempo AI** during onboarding (or in **Settings → Tempo AI**) and go to **`Tempo` → `LAB`**. It runs straight against the real backend privacy and retrieval pipeline with zero LLM calls:
 
 - **Privacy Gate (`PRIVACY`):** Type any sentence with names, places, emails, phone numbers, or prompt-injection tags like `</user_data>` to see what gets caught by regex, what gets caught by NER, and how untrusted input gets escaped. It also includes preset edge cases — like all-lowercase names/cities and Japanese kanji — so you can see firsthand where an English NER model slips instead of taking my claims at face value.
 - **Hybrid Retrieval (`RETRIEVAL`):** Search the 50-memory benchmark vault (or switch to **`MINE`** to test your own saved memories) and inspect **BM25**, **dense semantic**, and **fused RRF** rankings side by side.
