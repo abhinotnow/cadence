@@ -1,6 +1,8 @@
 from fastapi.testclient import TestClient
 
-from app.main import _CHAT_LIMITER, app
+from app.main import _CHAT_LIMITER, app, get_llm_provider
+from app.providers.base import LLMResult
+from app.providers.mock_provider import MockLLMProvider
 from app.services.rate_limiter import RateLimiter
 
 
@@ -30,6 +32,8 @@ def test_rate_limiter_slides_window_after_60_seconds():
 def test_chat_endpoint_returns_429_when_limit_exceeded(monkeypatch):
     monkeypatch.setattr(_CHAT_LIMITER, "_per_minute_limit", 1)
     _CHAT_LIMITER.reset()
+    mock = MockLLMProvider(responses=[LLMResult(reply="ok"), LLMResult(reply="ok")])
+    app.dependency_overrides[get_llm_provider] = lambda: mock
     client = TestClient(app)
 
     payload = {
@@ -37,9 +41,12 @@ def test_chat_endpoint_returns_429_when_limit_exceeded(monkeypatch):
         "turn_id": "t1",
         "cadence_snapshot": {"today": "2026-12-23"},
     }
-    first = client.post("/chat", json=payload)
-    assert first.status_code != 429
-    second = client.post("/chat", json={**payload, "turn_id": "t2"})
-    assert second.status_code == 429
-    assert "Retry-After" in second.headers
-    _CHAT_LIMITER.reset()
+    try:
+        first = client.post("/chat", json=payload)
+        assert first.status_code == 200
+        second = client.post("/chat", json={**payload, "turn_id": "t2"})
+        assert second.status_code == 429
+        assert "Retry-After" in second.headers
+    finally:
+        app.dependency_overrides.clear()
+        _CHAT_LIMITER.reset()
