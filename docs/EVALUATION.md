@@ -95,6 +95,8 @@ We benchmarked a multilingual zero-shot transformer (`GLiNER`) against Presidio 
 
 Even after tuning GLiNER (dropping `organization`, lowering threshold to `0.35` → `1/10` FP, catching `佐藤さん` and lowercase `shamshabad`), it remained ~29× slower and ~3× heavier in RAM on CPU. We kept **Presidio** in production for zero false positives and lean CPU deployment, and documented both limitations openly in the interactive **Lab**.
 
+*Deployment note:* The hosted free-tier container defaults to `SPACY_MODEL=en_core_web_sm` (~12 MB) to fit comfortably within 512 MB RAM; all benchmark tables above were measured with `en_core_web_lg`.
+
 **Measured casing-sensitivity proof (same model, same sentence):**
 - `"meeting harsha tomorrow at shamshabad"` → `harsha` confidence **`0.214`** (missed)
 - `"Meeting Harsha tomorrow at Shamshabad"` → `Harsha` confidence **`0.997`** (caught)
