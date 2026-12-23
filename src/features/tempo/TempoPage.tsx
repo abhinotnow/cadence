@@ -424,8 +424,8 @@ export function TempoPage({
             {!online && (
               <div className="tempo-banner">
                 <div>
-                  <strong>Tempo backend offline</strong>
-                  <p>Cadence Core and your Memory tab still work locally. Start FastAPI (`uvicorn app.main:app --reload`) to chat.</p>
+                  <strong>{checkingHealth ? 'Waking Tempo backend…' : 'Tempo backend unreachable'}</strong>
+                  <p>Free-tier hosting can take ~30–50s to wake from sleep. Cadence Core and your Memory tab still work offline.</p>
                 </div>
                 <button type="button" className="btn btn-sm" onClick={() => setTab('memory')}>Memory</button>
               </div>

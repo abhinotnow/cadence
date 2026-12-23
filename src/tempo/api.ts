@@ -14,7 +14,7 @@ import type {
 
 const BASE_URL = (import.meta.env.VITE_TEMPO_API_URL as string | undefined)?.replace(/\/$/, '') || 'http://127.0.0.1:8000'
 
-export async function checkTempoHealth(timeoutMs = 2500): Promise<boolean> {
+export async function checkTempoHealth(timeoutMs = 45000): Promise<boolean> {
   const controller = new AbortController()
   const timer = window.setTimeout(() => controller.abort(), timeoutMs)
   try {
