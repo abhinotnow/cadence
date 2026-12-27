@@ -40,6 +40,15 @@ class RateLimiter:
             while window and window[0] <= cutoff:
                 window.popleft()
 
+            # Periodically prune stale client buckets so _hits stays bounded in RAM
+            if len(self._hits) > 256:
+                stale_keys = [
+                    key for key, hits in self._hits.items()
+                    if key != client_key and (not hits or hits[-1] <= cutoff)
+                ]
+                for key in stale_keys:
+                    del self._hits[key]
+
             if len(window) >= self._per_minute_limit:
                 retry_after = max(1, int(60.0 - (ts - window[0])) + 1)
                 return False, retry_after, "Too many chat requests. Please wait a moment and retry."

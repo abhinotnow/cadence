@@ -16,15 +16,15 @@ WorkflowStage = Literal[
 
 class ChatTurn(BaseModel):
     role: Literal["user", "assistant"]
-    content: str
+    content: str = Field(max_length=4000)
 
 
 class ChatRequest(BaseModel):
-    message: str = Field(min_length=1)
-    turn_id: str
+    message: str = Field(min_length=1, max_length=4000)
+    turn_id: str = Field(max_length=128)
     cadence_snapshot: CadenceSnapshot
-    memories: list[MemoryItem] = Field(default_factory=list)
-    recent_turns: list[ChatTurn] = Field(default_factory=list)
+    memories: list[MemoryItem] = Field(default_factory=list, max_length=200)
+    recent_turns: list[ChatTurn] = Field(default_factory=list, max_length=20)
     mode: Literal["chat", "onboarding"] = "chat"
     workflow_stage: WorkflowStage = "context_gathering"
 

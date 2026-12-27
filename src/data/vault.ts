@@ -58,9 +58,13 @@ export async function decryptVault(file: File, passphrase: string): Promise<Vaul
     const snapshot = JSON.parse(new TextDecoder().decode(plaintext)) as Partial<VaultSnapshot>
     if (!snapshot.vaultId || !Array.isArray(snapshot.areas) || !Array.isArray(snapshot.habits) || !Array.isArray(snapshot.logs)
       || !Array.isArray(snapshot.tasks) || !Array.isArray(snapshot.skips) || !Array.isArray(snapshot.areaNotes) || !Array.isArray(snapshot.tombstones)
-      || !snapshot.settings || !['system', 'light', 'dark'].includes(snapshot.settings.theme) || !['blue', 'lavender', 'rose', 'teal', 'sand'].includes(snapshot.settings.accent)) {
+      || !snapshot.settings || typeof snapshot.settings !== 'object') {
       throw new Error()
     }
+    const allowedThemes = new Set(['system', 'light', 'dark'])
+    const allowedAccents = new Set(['blue', 'lavender', 'rose', 'teal', 'sand', 'orange'])
+    if (!allowedThemes.has(snapshot.settings.theme)) snapshot.settings.theme = 'light'
+    if (!allowedAccents.has(snapshot.settings.accent)) snapshot.settings.accent = 'blue'
     return snapshot as VaultSnapshot
   } catch {
     throw new Error('The passphrase is incorrect or this vault file is damaged. Your local data is unchanged.')

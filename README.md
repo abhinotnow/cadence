@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <a href="https://cadence-sigma-plum.vercel.app/Cadence_Demo.html"><strong>Open App</strong></a> ·
-  <a href="https://cadence-sigma-plum.vercel.app/">Demo</a> ·
+  <a href="https://cadence-sigma-plum.vercel.app/"><strong>Open App</strong></a> ·
+  <a href="https://cadence-sigma-plum.vercel.app/Cadence_Demo.html">Demo</a> ·
   <a href="docs/EVALUATION.md">Evaluation Report</a> ·
   <a href="docs/DECISIONS.md">Notes & Decisions</a>
 </p>

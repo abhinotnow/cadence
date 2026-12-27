@@ -471,11 +471,23 @@ export async function loadVaultSnapshot(): Promise<VaultSnapshot> {
   if (await readLiveEnvelope()) {
     if (!liveVaultCache || !liveVaultKey) throw new Error(LIVE_VAULT_LOCKED)
     const data = liveVaultCache.data
-    return { vaultId: data.settings.vaultId!, exportedAt: Date.now(), settings: { theme: data.settings.theme, accent: data.settings.accent, stylePack: data.settings.stylePack, setupComplete: data.settings.setupComplete, motion: data.settings.motion, hapticsEnabled: data.settings.hapticsEnabled, dayBoundaryHour: data.settings.dayBoundaryHour, notificationsEnabled: data.settings.notificationsEnabled, reminders: data.settings.reminders, todayView: data.settings.todayView, demoMode: data.settings.demoMode, celebrationsEnabled: data.settings.celebrationsEnabled, splashScreen: data.settings.splashScreen, noteSoundsEnabled: data.settings.noteSoundsEnabled, restDayEnabled: data.settings.restDayEnabled, restDayWeekday: data.settings.restDayWeekday, weekStartsOn: data.settings.weekStartsOn }, areas: data.areas, habits: data.habits, logs: data.logs, tasks: data.tasks, skips: data.skips, areaNotes: data.areaNotes, tombstones: liveVaultCache.tombstones }
+    return {
+      vaultId: data.settings.vaultId!, exportedAt: Date.now(),
+      settings: { theme: data.settings.theme, accent: data.settings.accent, stylePack: data.settings.stylePack, setupComplete: data.settings.setupComplete, motion: data.settings.motion, hapticsEnabled: data.settings.hapticsEnabled, dayBoundaryHour: data.settings.dayBoundaryHour, notificationsEnabled: data.settings.notificationsEnabled, reminders: data.settings.reminders, todayView: data.settings.todayView, demoMode: data.settings.demoMode, celebrationsEnabled: data.settings.celebrationsEnabled, splashScreen: data.settings.splashScreen, noteSoundsEnabled: data.settings.noteSoundsEnabled, restDayEnabled: data.settings.restDayEnabled, restDayWeekday: data.settings.restDayWeekday, weekStartsOn: data.settings.weekStartsOn, tempoEnabled: data.settings.tempoEnabled },
+      areas: data.areas, habits: data.habits, logs: data.logs, tasks: data.tasks, skips: data.skips, areaNotes: data.areaNotes, tombstones: liveVaultCache.tombstones,
+      ...(liveVaultCache.tempo !== undefined ? { tempo: liveVaultCache.tempo } : {}),
+    }
   }
   const data = await loadAppData()
   const tombstones = await readStore<SyncTombstone>('syncTombstones')
-  return { vaultId: data.settings.vaultId!, exportedAt: Date.now(), settings: { theme: data.settings.theme, accent: data.settings.accent, stylePack: data.settings.stylePack, setupComplete: data.settings.setupComplete, motion: data.settings.motion, hapticsEnabled: data.settings.hapticsEnabled, dayBoundaryHour: data.settings.dayBoundaryHour, notificationsEnabled: data.settings.notificationsEnabled, reminders: data.settings.reminders, todayView: data.settings.todayView, demoMode: data.settings.demoMode, celebrationsEnabled: data.settings.celebrationsEnabled, splashScreen: data.settings.splashScreen, noteSoundsEnabled: data.settings.noteSoundsEnabled, restDayEnabled: data.settings.restDayEnabled, restDayWeekday: data.settings.restDayWeekday, weekStartsOn: data.settings.weekStartsOn }, areas: data.areas, habits: data.habits, logs: data.logs, tasks: data.tasks, skips: data.skips, areaNotes: data.areaNotes, tombstones }
+  const { loadPlainTempoState } = await import('../tempo/store')
+  const tempo = await loadPlainTempoState().catch(() => undefined)
+  return {
+    vaultId: data.settings.vaultId!, exportedAt: Date.now(),
+    settings: { theme: data.settings.theme, accent: data.settings.accent, stylePack: data.settings.stylePack, setupComplete: data.settings.setupComplete, motion: data.settings.motion, hapticsEnabled: data.settings.hapticsEnabled, dayBoundaryHour: data.settings.dayBoundaryHour, notificationsEnabled: data.settings.notificationsEnabled, reminders: data.settings.reminders, todayView: data.settings.todayView, demoMode: data.settings.demoMode, celebrationsEnabled: data.settings.celebrationsEnabled, splashScreen: data.settings.splashScreen, noteSoundsEnabled: data.settings.noteSoundsEnabled, restDayEnabled: data.settings.restDayEnabled, restDayWeekday: data.settings.restDayWeekday, weekStartsOn: data.settings.weekStartsOn, tempoEnabled: data.settings.tempoEnabled },
+    areas: data.areas, habits: data.habits, logs: data.logs, tasks: data.tasks, skips: data.skips, areaNotes: data.areaNotes, tombstones,
+    ...(tempo !== undefined ? { tempo } : {}),
+  }
 }
 
 export async function loadPeerSyncState(): Promise<PeerSyncState> {
@@ -501,11 +513,12 @@ export async function savePeerSyncState(state: PeerSyncState): Promise<void> {
 export async function applyPeerSyncSnapshot(snapshot: VaultSnapshot, expectedCurrent?: VaultSnapshot): Promise<void> {
   const local = await loadVaultSnapshot()
   if (expectedCurrent && JSON.stringify([local.areas, local.habits, local.logs, local.tasks, local.skips, local.areaNotes, local.tombstones]) !== JSON.stringify([expectedCurrent.areas, expectedCurrent.habits, expectedCurrent.logs, expectedCurrent.tasks, expectedCurrent.skips, expectedCurrent.areaNotes, expectedCurrent.tombstones])) throw new Error('This device changed during sync. No incoming records were applied; run Sync now again to compare the latest changes.')
-  const safe = { ...snapshot, vaultId: local.vaultId, areas: snapshot.areas.map(withAreaHistory), habits: snapshot.habits.map(withHabitHistory) }
+  const safe = { ...snapshot, vaultId: snapshot.vaultId || local.vaultId, areas: snapshot.areas.map(withAreaHistory), habits: snapshot.habits.map(withHabitHistory) }
   const currentSettings = (liveVaultCache?.data.settings ?? (await readStore<AppSettings>('settings'))[0])!
-  const settings = { ...currentSettings, setupComplete: currentSettings.setupComplete || safe.areas.length > 0 || safe.habits.length > 0 }
+  const settings = { ...currentSettings, vaultId: safe.vaultId, tempoEnabled: currentSettings.tempoEnabled ?? snapshot.settings.tempoEnabled, setupComplete: currentSettings.setupComplete || safe.areas.length > 0 || safe.habits.length > 0 }
+  const nextTempo = safe.tempo ?? liveVaultCache?.tempo
   if (liveVaultCache && liveVaultKey) {
-    await persistLiveCache({ data: { areas: safe.areas, habits: safe.habits, logs: safe.logs, tasks: safe.tasks, skips: safe.skips, areaNotes: safe.areaNotes, settings }, tombstones: safe.tombstones, syncState: liveVaultCache.syncState })
+    await persistLiveCache({ data: { areas: safe.areas, habits: safe.habits, logs: safe.logs, tasks: safe.tasks, skips: safe.skips, areaNotes: safe.areaNotes, settings }, tombstones: safe.tombstones, syncState: liveVaultCache.syncState, ...(nextTempo !== undefined ? { tempo: nextTempo } : {}) })
     notifyLocalDataChange(); return
   }
   const db = await openDatabase()
@@ -520,7 +533,12 @@ export async function applyPeerSyncSnapshot(snapshot: VaultSnapshot, expectedCur
   for (const item of safe.areaNotes) tx.objectStore('areaNotes').put(item)
   for (const item of safe.tombstones) tx.objectStore('syncTombstones').put(item)
   tx.objectStore('settings').put(settings)
-  await transactionDone(tx); notifyLocalDataChange()
+  await transactionDone(tx)
+  if (safe.tempo !== undefined) {
+    const { savePlainTempoState } = await import('../tempo/store')
+    await savePlainTempoState(safe.tempo as any).catch(() => undefined)
+  }
+  notifyLocalDataChange()
 }
 
 type VaultChoice = Record<string, 'local' | 'incoming'>
@@ -554,9 +572,10 @@ export async function applyVaultSnapshot(snapshot: VaultSnapshot, choices: Vault
   const liveTasks = tasks.filter((item) => deletedAfter('tasks', item.id) < (item.updatedAt ?? item.createdAt))
   const liveSkips = skips.filter((item) => deletedAfter('skips', `${item.habitId}:${item.date}`) < item.updatedAt)
   const settings = (liveVaultCache?.data.settings ?? (await readStore<AppSettings>('settings'))[0]) ?? { id: 'app' as const, theme: 'light' as const, accent: 'blue' as const, stylePack: 'pixel-cream' as const, setupComplete: false }
-  const nextSettings: AppSettings = { ...settings, ...(replace ? snapshot.settings : {}), motion: replace ? snapshot.settings.motion ?? 'calm' : settings.motion, hapticsEnabled: replace ? snapshot.settings.hapticsEnabled ?? true : settings.hapticsEnabled, dayBoundaryHour: 0, notificationsEnabled: replace ? snapshot.settings.notificationsEnabled ?? false : settings.notificationsEnabled, reminders: replace ? snapshot.settings.reminders ?? [] : settings.reminders, todayView: replace ? snapshot.settings.todayView ?? 'list' : settings.todayView, celebrationsEnabled: replace ? snapshot.settings.celebrationsEnabled ?? true : settings.celebrationsEnabled, splashScreen: replace ? snapshot.settings.splashScreen ?? 'quick' : settings.splashScreen, noteSoundsEnabled: replace ? snapshot.settings.noteSoundsEnabled ?? false : settings.noteSoundsEnabled, restDayEnabled: replace ? snapshot.settings.restDayEnabled ?? false : settings.restDayEnabled, restDayWeekday: replace ? snapshot.settings.restDayWeekday ?? 0 : settings.restDayWeekday, weekStartsOn: replace ? snapshot.settings.weekStartsOn ?? 1 : settings.weekStartsOn, demoMode: replace ? snapshot.settings.demoMode ?? false : settings.demoMode, vaultId: snapshot.vaultId, setupComplete: replace ? snapshot.settings.setupComplete : settings.setupComplete || areas.length > 0 || habits.length > 0 }
+  const nextSettings: AppSettings = { ...settings, ...(replace ? snapshot.settings : {}), motion: replace ? snapshot.settings.motion ?? 'calm' : settings.motion, hapticsEnabled: replace ? snapshot.settings.hapticsEnabled ?? true : settings.hapticsEnabled, dayBoundaryHour: 0, notificationsEnabled: replace ? snapshot.settings.notificationsEnabled ?? false : settings.notificationsEnabled, reminders: replace ? snapshot.settings.reminders ?? [] : settings.reminders, todayView: replace ? snapshot.settings.todayView ?? 'list' : settings.todayView, celebrationsEnabled: replace ? snapshot.settings.celebrationsEnabled ?? true : settings.celebrationsEnabled, splashScreen: replace ? snapshot.settings.splashScreen ?? 'quick' : settings.splashScreen, noteSoundsEnabled: replace ? snapshot.settings.noteSoundsEnabled ?? false : settings.noteSoundsEnabled, restDayEnabled: replace ? snapshot.settings.restDayEnabled ?? false : settings.restDayEnabled, restDayWeekday: replace ? snapshot.settings.restDayWeekday ?? 0 : settings.restDayWeekday, weekStartsOn: replace ? snapshot.settings.weekStartsOn ?? 1 : settings.weekStartsOn, tempoEnabled: replace ? snapshot.settings.tempoEnabled ?? settings.tempoEnabled : settings.tempoEnabled ?? snapshot.settings.tempoEnabled, demoMode: replace ? snapshot.settings.demoMode ?? false : settings.demoMode, vaultId: snapshot.vaultId, setupComplete: replace ? snapshot.settings.setupComplete : settings.setupComplete || areas.length > 0 || habits.length > 0 }
+  const nextTempo = snapshot.tempo ?? liveVaultCache?.tempo
   if (liveVaultCache && liveVaultKey) {
-    await persistLiveCache({ data: { areas, habits, logs: liveLogs, tasks: liveTasks, skips: liveSkips, areaNotes, settings: nextSettings }, tombstones, syncState: liveVaultCache.syncState })
+    await persistLiveCache({ data: { areas, habits, logs: liveLogs, tasks: liveTasks, skips: liveSkips, areaNotes, settings: nextSettings }, tombstones, syncState: liveVaultCache.syncState, ...(nextTempo !== undefined ? { tempo: nextTempo } : {}) })
     notifyLocalDataChange()
     return
   }
@@ -575,6 +594,10 @@ export async function applyVaultSnapshot(snapshot: VaultSnapshot, choices: Vault
   for (const item of tombstones) tx.objectStore('syncTombstones').put(item)
   tx.objectStore('settings').put(nextSettings)
   await transactionDone(tx)
+  if (snapshot.tempo !== undefined) {
+    const { savePlainTempoState } = await import('../tempo/store')
+    await savePlainTempoState(snapshot.tempo as any).catch(() => undefined)
+  }
   notifyLocalDataChange()
 }
 

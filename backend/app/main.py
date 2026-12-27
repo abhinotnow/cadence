@@ -67,6 +67,21 @@ _CHAT_LIMITER = RateLimiter(
     per_minute_limit=int(os.getenv("CHAT_RATE_LIMIT_PER_MIN", "20")),
     daily_global_cap=int(os.getenv("CHAT_DAILY_CAP", "200")),
 )
+_INSPECT_LIMITER = RateLimiter(
+    per_minute_limit=int(os.getenv("INSPECT_RATE_LIMIT_PER_MIN", "30")),
+    daily_global_cap=int(os.getenv("INSPECT_DAILY_CAP", "2000")),
+)
+
+
+def _client_ip(http_request: Request) -> str:
+    cf_ip = http_request.headers.get("cf-connecting-ip", "").strip()
+    if cf_ip:
+        return cf_ip
+    forwarded = [part.strip() for part in http_request.headers.get("x-forwarded-for", "").split(",") if part.strip()]
+    if forwarded:
+        # Use rightmost proxy-appended IP to resist leftmost header spoofing
+        return forwarded[-1]
+    return http_request.client.host if http_request.client else "unknown"
 
 
 @app.get("/health")
@@ -80,10 +95,7 @@ def chat(
     http_request: Request,
     llm_provider: LLMProvider = Depends(get_llm_provider),
 ) -> ChatResponse:
-    client_ip = (
-        http_request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-        or (http_request.client.host if http_request.client else "unknown")
-    )
+    client_ip = _client_ip(http_request)
     allowed, retry_after, reason = _CHAT_LIMITER.check_and_record(client_ip)
     if not allowed:
         raise HTTPException(
@@ -112,7 +124,15 @@ def chat(
 
 
 @app.post("/debug/inspect")
-def inspect(request: InspectRequest):
+def inspect(request: InspectRequest, http_request: Request):
+    client_ip = _client_ip(http_request)
+    allowed, retry_after, reason = _INSPECT_LIMITER.check_and_record(client_ip)
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail=reason,
+            headers={"Retry-After": str(retry_after)},
+        )
     if request.mode == "privacy":
         # Measure regex layer separately from Presidio NER layer for transparent Lab display
         regex_only_gate = PrivacyGate(ner_detector=None)

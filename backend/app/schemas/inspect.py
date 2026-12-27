@@ -18,19 +18,19 @@ class RetrievalInspectRequest(BaseModel):
     mode: Literal["retrieval"]
     query: str = Field(min_length=1, max_length=500)
     top_k: int = Field(default=5, ge=1, le=20)
-    memories: list[MemoryItem] | None = None
+    memories: list[MemoryItem] | None = Field(default=None, max_length=200)
 
 
 class ActionsInspectRequest(BaseModel):
     mode: Literal["actions"]
-    actions: list[ProposedAction]
+    actions: list[ProposedAction] = Field(max_length=50)
     snapshot: CadenceSnapshot | None = None
 
 
 class LifecycleInspectRequest(BaseModel):
     mode: Literal["lifecycle"]
-    existing: list[MemoryItem] = Field(default_factory=list)
-    candidates: list[MemoryCandidate] = Field(default_factory=list)
+    existing: list[MemoryItem] = Field(default_factory=list, max_length=200)
+    candidates: list[MemoryCandidate] = Field(default_factory=list, max_length=50)
     now: datetime | None = None
 
 

@@ -31,9 +31,86 @@ function changes(base: any, value: any): string[] {
   return [...keys].filter((key) => key !== 'updatedAt' && !same(base[key], value[key])).slice(0, 5).map((key) => `${key.replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`)}: ${valueText(key, base[key])} → ${valueText(key, value[key])}`)
 }
 
+type TempoLike = {
+  memories?: Array<{ id: string; last_accessed_at?: string; created_at?: string; [k: string]: unknown }>
+  messages?: unknown[]
+  feedback?: Array<{ action_type?: string; outcome?: string; time?: string | null; reason?: string; [k: string]: unknown }>
+  workflowStage?: string
+  threads?: Array<{ id: string; updatedAt?: number; [k: string]: unknown }>
+  activeThreadId?: string
+  [k: string]: unknown
+}
+
+export function mergeTempoState(localRaw: unknown, remoteRaw: unknown): unknown {
+  if (!localRaw && !remoteRaw) return undefined
+  if (!localRaw) return remoteRaw
+  if (!remoteRaw) return localRaw
+  const local = localRaw as TempoLike
+  const remote = remoteRaw as TempoLike
+
+  // Merge memories by ID (newer last_accessed_at / created_at wins)
+  const memTime = (m: { last_accessed_at?: string; created_at?: string }) =>
+    Date.parse(m.last_accessed_at ?? m.created_at ?? '') || 0
+  const memories = new Map<string, NonNullable<TempoLike['memories']>[number]>()
+  for (const m of [...(local.memories ?? []), ...(remote.memories ?? [])]) {
+    if (!m || typeof m.id !== 'string') continue
+    const prev = memories.get(m.id)
+    if (!prev || memTime(m) >= memTime(prev)) memories.set(m.id, m)
+  }
+
+  // Merge chat threads by ID (newer updatedAt wins)
+  const threads = new Map<string, NonNullable<TempoLike['threads']>[number]>()
+  for (const t of [...(local.threads ?? []), ...(remote.threads ?? [])]) {
+    if (!t || typeof t.id !== 'string') continue
+    const prev = threads.get(t.id)
+    if (!prev || (t.updatedAt ?? 0) >= (prev.updatedAt ?? 0)) threads.set(t.id, t)
+  }
+  const mergedThreads = [...threads.values()].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+
+  // Union feedback entries without exact duplicates
+  const seenFeedback = new Set<string>()
+  const feedback: NonNullable<TempoLike['feedback']> = []
+  for (const f of [...(local.feedback ?? []), ...(remote.feedback ?? [])]) {
+    const key = JSON.stringify(f)
+    if (!seenFeedback.has(key)) {
+      seenFeedback.add(key)
+      feedback.push(f)
+    }
+  }
+
+  const activeThreadId =
+    local.activeThreadId && threads.has(local.activeThreadId)
+      ? local.activeThreadId
+      : remote.activeThreadId && threads.has(remote.activeThreadId)
+        ? remote.activeThreadId
+        : mergedThreads[0]?.id
+
+  return {
+    ...local,
+    memories: [...memories.values()],
+    threads: mergedThreads,
+    activeThreadId,
+    feedback,
+  }
+}
+
 export function planPeerMerge(base: VaultSnapshot | undefined, local: VaultSnapshot, remote: VaultSnapshot, choices: Record<string, 'local' | 'remote'> = {}): SyncPlan {
   const conflicts: SyncConflict[] = []
-  const merged: any = { ...local, exportedAt: Date.now(), tombstones: [...local.tombstones] }
+  // Converge both paired devices onto one deterministic vaultId so future syncs don't re-trigger first-time merge
+  const unifiedVaultId = [local.vaultId, remote.vaultId].sort()[0]!
+  const mergedTempo = mergeTempoState(local.tempo, remote.tempo)
+  const mergedSettings = {
+    ...local.settings,
+    tempoEnabled: local.settings.tempoEnabled ?? remote.settings.tempoEnabled,
+  }
+  const merged: any = {
+    ...local,
+    vaultId: unifiedVaultId,
+    settings: mergedSettings,
+    exportedAt: Date.now(),
+    tombstones: [...local.tombstones],
+    ...(mergedTempo !== undefined ? { tempo: mergedTempo } : {}),
+  }
   for (const collection of Object.keys(identity) as SyncCollection[]) {
     const keyOf = identity[collection]
     const before = new Map((base?.[collection] ?? []).map((item: any) => [keyOf(item), item]))

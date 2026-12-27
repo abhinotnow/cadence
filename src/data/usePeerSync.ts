@@ -108,7 +108,7 @@ export function usePeerSync({ onRefresh, onMessage }: { onRefresh: () => Promise
             throw new Error('The other device sent an invalid vault. No changes were applied.')
           }
           const plan = planPeerMerge(peer.baseline, local, remote)
-          if (!plan.conflicts.length && remote.vaultId === local.vaultId) return plan.merged
+          if (!plan.conflicts.length && (peer.baseline || remote.vaultId === local.vaultId)) return plan.merged
           return new Promise<VaultSnapshot>((resolve, reject) => {
             const request: PendingSyncChoice = {
               conflicts: plan.conflicts,
@@ -117,7 +117,7 @@ export function usePeerSync({ onRefresh, onMessage }: { onRefresh: () => Promise
               reject,
               remote,
               baseline: peer.baseline,
-              differentVaults: remote.vaultId !== local.vaultId,
+              differentVaults: !peer.baseline && remote.vaultId !== local.vaultId,
             }
             pendingRef.current = request
             setPending(request)

@@ -141,6 +141,7 @@ export type AppData = {
 export type VaultSnapshot = Pick<AppData, 'areas' | 'habits' | 'logs' | 'tasks' | 'skips' | 'areaNotes'> & {
   vaultId: string
   exportedAt: number
-  settings: Pick<AppSettings, 'theme' | 'accent' | 'setupComplete'> & Partial<Pick<AppSettings, 'stylePack' | 'motion' | 'hapticsEnabled' | 'dayBoundaryHour' | 'notificationsEnabled' | 'reminders' | 'todayView' | 'demoMode' | 'celebrationsEnabled' | 'splashScreen' | 'noteSoundsEnabled' | 'restDayEnabled' | 'restDayWeekday' | 'weekStartsOn'>>
+  settings: Pick<AppSettings, 'theme' | 'accent' | 'setupComplete'> & Partial<Pick<AppSettings, 'stylePack' | 'motion' | 'hapticsEnabled' | 'dayBoundaryHour' | 'notificationsEnabled' | 'reminders' | 'todayView' | 'demoMode' | 'celebrationsEnabled' | 'splashScreen' | 'noteSoundsEnabled' | 'restDayEnabled' | 'restDayWeekday' | 'weekStartsOn' | 'tempoEnabled'>>
   tombstones: SyncTombstone[]
+  tempo?: unknown
 }

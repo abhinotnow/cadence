@@ -87,6 +87,14 @@ async function writePlainTempoState(state: TempoLocalState): Promise<void> {
   })
 }
 
+export async function loadPlainTempoState(): Promise<TempoLocalState | undefined> {
+  return readPlainTempoState()
+}
+
+export async function savePlainTempoState(state: TempoLocalState): Promise<void> {
+  await writePlainTempoState(ensureThreads(state))
+}
+
 async function clearPlainTempoState(): Promise<void> {
   const db = await openTempoDb()
   return new Promise((resolve, reject) => {
