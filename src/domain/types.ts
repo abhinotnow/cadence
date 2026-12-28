@@ -76,6 +76,7 @@ export type TrackingTask = {
   position?: number
   time?: string
   repeatRule?: { type: 'daily' } | { type: 'weekdays' } | { type: 'days'; days: number[] }
+  seriesId?: string
   completedAt?: number
   value?: true | number
   note?: string

@@ -37,7 +37,15 @@ function expectedCount(habit: Habit, start: string, end: string, restDayWeekday?
     const configDate = weekEnd <= end ? weekEnd : end
     const schedule = configurationOnDate(habit, configDate).schedule
     if (schedule.type === 'weekly') {
-      if (weekEnd >= habit.startsOn && isHabitActiveOn(habit, configDate)) count += schedule.count
+      if (weekEnd >= habit.startsOn) {
+        let activeDays = 0
+        for (let date = cursor < habit.startsOn ? habit.startsOn : cursor; date <= weekEnd && date <= end; date = shiftDate(date, 1)) {
+          if (isHabitActiveOn(habit, date)) activeDays += 1
+        }
+        if (activeDays > 0) {
+          count += activeDays >= 7 ? schedule.count : Math.min(schedule.count, Math.max(1, Math.round(schedule.count * activeDays / 7)))
+        }
+      }
       continue
     }
     for (let date = cursor < first ? first : cursor; date <= weekEnd && date <= end; date = shiftDate(date, 1)) {

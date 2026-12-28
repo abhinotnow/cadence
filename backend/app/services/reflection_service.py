@@ -58,8 +58,17 @@ class ReflectionService:
                     habit_completion_rate[log.habit_id] += 1.0
                 else:
                     habit_completion_rate[log.habit_id] = 1.0
-        for id, rate in habit_completion_rate.items():
-            habit_completion_rate[id] = min(rate/max(1,window_days),1.0)
+        for hid, count in habit_completion_rate.items():
+            schedule = active_habits[hid].schedule
+            if schedule.type == "weekly":
+                expected = max(1.0, schedule.count * (window_days / 7.0))
+            elif schedule.type == "days":
+                expected = max(1.0, len(schedule.days) * (window_days / 7.0))
+            elif schedule.type == "none":
+                expected = max(1.0, count)
+            else:
+                expected = float(max(1, window_days))
+            habit_completion_rate[hid] = min(count / expected, 1.0)
         total_by_bucket = Counter()
         completed_by_bucket = Counter()
         for task in tasks:

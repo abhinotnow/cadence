@@ -22,7 +22,7 @@ export function TodayPage({ data, selectedDate, setSelectedDate, view, onViewCha
   syncBusy?: boolean
   onLog: (habit: Habit, value: true | number, note: string, date?: string) => Promise<void>
   onToggle: (habit: Habit, date?: string) => Promise<void>; onCreateHabit: (habit: Habit) => Promise<Habit>
-  onCreateTask: (areaId: string, title: string, date?: string, habit?: Habit, options?: TaskOptions) => Promise<void>; onCompleteTask: (task: TrackingTask, value: true | number, note?: string) => Promise<void>; onUncompleteTask: (task: TrackingTask) => Promise<void>; onUpdateTask: (task: TrackingTask, patch: Partial<TrackingTask>) => Promise<void>; onMoveTask: (task: TrackingTask, areaId: string, position: number) => Promise<void>; onDeleteTask: (task: TrackingTask) => void
+  onCreateTask: (areaId: string, title: string, date?: string, habit?: Habit, options?: TaskOptions) => Promise<void>; onCompleteTask: (task: TrackingTask, value: true | number, note?: string) => Promise<void>; onUncompleteTask: (task: TrackingTask) => Promise<void>; onUpdateTask: (task: TrackingTask, patch: Partial<TrackingTask>, applyFuture?: boolean) => Promise<void>; onMoveTask: (task: TrackingTask, areaId: string, position: number) => Promise<void>; onDeleteTask: (task: TrackingTask, deleteFuture?: boolean) => void
   onRestoreSkip: (skip: HabitSkip) => Promise<void>
   onSaveAreaNote: (areaId: string, content: string) => void
 }) {
@@ -436,7 +436,7 @@ export function TodayPage({ data, selectedDate, setSelectedDate, view, onViewCha
       tabIndex={view === 'deck' ? 0 : undefined}
       aria-label={view === 'deck' ? 'Area deck. Swipe in any direction to continue.' : undefined}
     >
-      {displayedEntries.map(({ area, habits, tasks, ghosts, note, finished, isEmpty }, index) => <AreaSection key={area.id} area={area} areas={data.areas.filter((item) => !item.archivedAt)} allHabits={data.habits.filter((item) => !item.archivedAt)} habits={habits} dayLogs={dayLogs.filter((log) => !tasks.some((task) => task.habitId === log.habitId))} selectedDate={selectedDate} tasks={dayTasks} nowTaskId={nowTaskId} skips={daySkips} note={note} ghostHabits={ghosts} isFuture={isFuture} isToday={isToday} isEmpty={isEmpty} isFinished={finished} isFinishing={finishingAreas.has(area.id)} celebrations={data.settings.celebrationsEnabled ?? true} motion={data.settings.motion} isCurrentCard={view === 'cards' && index === activeCard} isDeck={view === 'deck'} deckExitDirection={view === 'deck' && deckExitAreaId === area.id ? deckSwipe : null} isListView={view === 'list'} areaIndex={index} onAreaWillFinish={beginAreaFinishAnimation} onAreaFinishEnd={finishAreaAnimation} swipeTasks={view === 'list'} reorderTasks={true} shouldSuppressCardClick={() => suppressDeckClick.current} onLog={onLog} onToggle={onToggle} onCreateHabit={onCreateHabit} onCreateTask={onCreateTask} onCompleteTask={onCompleteTask} onUncompleteTask={onUncompleteTask} onUpdateTask={onUpdateTask} onMoveTask={onMoveTask} onRestoreSkip={onRestoreSkip} onDeleteTask={onDeleteTask} onSaveAreaNote={onSaveAreaNote} />)}
+      {displayedEntries.map(({ area, habits, tasks, ghosts, note, finished, isEmpty }, index) => <AreaSection key={area.id} area={area} areas={data.areas.filter((item) => !item.archivedAt)} allHabits={data.habits.filter((item) => !item.archivedAt)} habits={habits} dayLogs={dayLogs.filter((log) => !tasks.some((task) => task.habitId === log.habitId))} selectedDate={selectedDate} tasks={dayTasks} nowTaskId={nowTaskId} skips={daySkips} note={note} ghostHabits={ghosts} isFuture={isFuture} isToday={isToday} isEmpty={isEmpty} isFinished={finished} isFinishing={finishingAreas.has(area.id)} celebrations={data.settings.celebrationsEnabled ?? true} motion={data.settings.motion} isCurrentCard={view === 'cards' && index === activeCard} isDeck={view === 'deck'} deckExitDirection={view === 'deck' && deckExitAreaId === area.id ? deckSwipe : null} isListView={view === 'list'} areaIndex={index} onAreaWillFinish={beginAreaFinishAnimation} onAreaFinishEnd={finishAreaAnimation} swipeTasks={view === 'list'} reorderTasks={true} dragReorder={view !== 'deck'} shouldSuppressCardClick={() => suppressDeckClick.current} onLog={onLog} onToggle={onToggle} onCreateHabit={onCreateHabit} onCreateTask={onCreateTask} onCompleteTask={onCompleteTask} onUncompleteTask={onUncompleteTask} onUpdateTask={onUpdateTask} onMoveTask={onMoveTask} onRestoreSkip={onRestoreSkip} onDeleteTask={onDeleteTask} onSaveAreaNote={onSaveAreaNote} />)}
       {shownEntries.length === 0 && <div className="empty-state"><CadenceMark /><h2>{showDone ? 'Nothing finished yet' : totalTasks === 0 ? 'Nothing planned' : 'All in rhythm'}</h2><p>{showDone ? 'Finished areas will collect here.' : 'Add a task or log a scheduled habit to start the day.'}</p>{!showDone && totalTasks === 0 && <button className="btn btn-primary" onClick={() => data.areas.some((area) => !area.archivedAt) ? setPlanOpen(true) : onOpenSettings()}>{data.areas.some((area) => !area.archivedAt) ? 'PLAN TODAY' : 'ADD AN AREA'}</button>}</div>}
     </div>
     {view === 'cards' && shownEntries.length > 1 && <div className="carousel-dots" role="group" aria-label="Choose area card">{shownEntries.map(({ area }, index) => <button key={area.id} className={activeCard === index ? 'selected' : ''} aria-label={`${area.name}, card ${index + 1} of ${shownEntries.length}`} aria-pressed={activeCard === index} onClick={() => jumpToCard(index)} />)}</div>}
@@ -456,12 +456,12 @@ export function TodayPage({ data, selectedDate, setSelectedDate, view, onViewCha
   </>
 }
 
-function AreaSection({ area, areas, allHabits, habits, dayLogs, selectedDate, tasks, nowTaskId, skips, note, ghostHabits = [], isFuture = false, isToday = false, isEmpty = false, isFinished = false, isFinishing = false, celebrations = true, motion = 'calm', isCurrentCard = false, isDeck = false, deckExitDirection = null, isListView = false, areaIndex = 0, onAreaWillFinish, onAreaFinishEnd, swipeTasks = false, reorderTasks = false, shouldSuppressCardClick, onLog, onToggle, onCreateHabit, onCreateTask, onCompleteTask, onUncompleteTask, onUpdateTask, onMoveTask, onRestoreSkip, onDeleteTask, onSaveAreaNote }: {
+function AreaSection({ area, areas, allHabits, habits, dayLogs, selectedDate, tasks, nowTaskId, skips, note, ghostHabits = [], isFuture = false, isToday = false, isEmpty = false, isFinished = false, isFinishing = false, celebrations = true, motion = 'calm', isCurrentCard = false, isDeck = false, deckExitDirection = null, isListView = false, areaIndex = 0, onAreaWillFinish, onAreaFinishEnd, swipeTasks = false, reorderTasks = false, dragReorder = true, shouldSuppressCardClick, onLog, onToggle, onCreateHabit, onCreateTask, onCompleteTask, onUncompleteTask, onUpdateTask, onMoveTask, onRestoreSkip, onDeleteTask, onSaveAreaNote }: {
   area: Area; areas: Area[]; allHabits: Habit[]; habits: Habit[]; dayLogs: HabitLog[]; selectedDate: string; tasks: TrackingTask[]; skips: HabitSkip[]; note: string
   nowTaskId?: string
-  ghostHabits?: Habit[]; isFuture?: boolean; isToday?: boolean; isEmpty?: boolean; isFinished?: boolean; isFinishing?: boolean; celebrations?: boolean; motion?: AppSettings['motion']; isCurrentCard?: boolean; isDeck?: boolean; deckExitDirection?: 'left' | 'right' | null; isListView?: boolean; areaIndex?: number; onAreaWillFinish?: (areaId: string) => void; onAreaFinishEnd?: (areaId: string) => void; swipeTasks?: boolean; reorderTasks?: boolean; shouldSuppressCardClick?: () => boolean
+  ghostHabits?: Habit[]; isFuture?: boolean; isToday?: boolean; isEmpty?: boolean; isFinished?: boolean; isFinishing?: boolean; celebrations?: boolean; motion?: AppSettings['motion']; isCurrentCard?: boolean; isDeck?: boolean; deckExitDirection?: 'left' | 'right' | null; isListView?: boolean; areaIndex?: number; onAreaWillFinish?: (areaId: string) => void; onAreaFinishEnd?: (areaId: string) => void; swipeTasks?: boolean; reorderTasks?: boolean; dragReorder?: boolean; shouldSuppressCardClick?: () => boolean
   onLog: (habit: Habit, value: true | number, note: string, date?: string) => Promise<void>; onToggle: (habit: Habit, date?: string) => Promise<void>
-  onCreateHabit: (habit: Habit) => Promise<Habit>; onCreateTask: (areaId: string, title: string, date?: string, habit?: Habit, options?: TaskOptions) => Promise<void>; onCompleteTask: (task: TrackingTask, value: true | number, note?: string) => Promise<void>; onUncompleteTask: (task: TrackingTask) => Promise<void>; onUpdateTask: (task: TrackingTask, patch: Partial<TrackingTask>) => Promise<void>; onMoveTask: (task: TrackingTask, areaId: string, position: number) => Promise<void>; onDeleteTask: (task: TrackingTask) => void; onSaveAreaNote: (areaId: string, content: string) => void
+  onCreateHabit: (habit: Habit) => Promise<Habit>; onCreateTask: (areaId: string, title: string, date?: string, habit?: Habit, options?: TaskOptions) => Promise<void>; onCompleteTask: (task: TrackingTask, value: true | number, note?: string) => Promise<void>; onUncompleteTask: (task: TrackingTask) => Promise<void>; onUpdateTask: (task: TrackingTask, patch: Partial<TrackingTask>, applyFuture?: boolean) => Promise<void>; onMoveTask: (task: TrackingTask, areaId: string, position: number) => Promise<void>; onDeleteTask: (task: TrackingTask, deleteFuture?: boolean) => void; onSaveAreaNote: (areaId: string, content: string) => void
   onRestoreSkip: (skip: HabitSkip) => Promise<void>
 }) {
   const [panel, setPanel] = useState<'task' | 'log' | 'edit' | null>(null)
@@ -508,12 +508,12 @@ function AreaSection({ area, areas, allHabits, habits, dayLogs, selectedDate, ta
     {!collapsed && <div className="area-content">
     {panel === 'log' && <DirectLogPanel areaId={area.id} habits={habits} selectedDate={selectedDate} logs={dayLogs} onClose={() => setPanel(null)} onLog={onLog} onCreateHabit={onCreateHabit} />}
     {panel === 'task' && <TaskPanel areaId={area.id} areaName={area.name} areas={areas} allHabits={allHabits} habits={habits} selectedDate={selectedDate} onClose={() => setPanel(null)} onCreateTask={onCreateTask} onCreateHabit={onCreateHabit} />}
-    {panel === 'edit' && editingTask && <TaskPanel areaId={area.id} areaName={area.name} areas={areas} allHabits={allHabits} habits={habits} selectedDate={selectedDate} existingTask={editingTask} onClose={() => { setPanel(null); setEditingTask(null) }} onCreateTask={onCreateTask} onUpdateTask={onUpdateTask} onDeleteTask={(task) => { onDeleteTask(task); setPanel(null); setEditingTask(null) }} onCreateHabit={onCreateHabit} />}
+    {panel === 'edit' && editingTask && <TaskPanel areaId={area.id} areaName={area.name} areas={areas} allHabits={allHabits} habits={habits} selectedDate={selectedDate} existingTask={editingTask} onClose={() => { setPanel(null); setEditingTask(null) }} onCreateTask={onCreateTask} onUpdateTask={onUpdateTask} onDeleteTask={(task, deleteFuture) => { onDeleteTask(task, deleteFuture); setPanel(null); setEditingTask(null) }} onCreateHabit={onCreateHabit} />}
     {(areaTasks.length > 0 || areaLogs.length > 0 || ghostHabits.length > 0) && <div className="daily-entry-list">{areaTasks.map((task) => {
       const group = areaTasks.filter((item) => Boolean(item.completedAt) === Boolean(task.completedAt))
       const groupIndex = group.findIndex((item) => item.id === task.id)
       const index = (task.completedAt ? areaTasks.filter((item) => !item.completedAt).length : 0) + groupIndex
-      return <TrackingTaskRow key={task.id} task={task} habit={habits.find((habit) => habit.id === task.habitId)} areaId={area.id} index={index} canMoveUp={groupIndex > 0} canMoveDown={groupIndex < group.length - 1} isNow={task.id === nowTaskId} canComplete={!isFuture} swipeEnabled={swipeTasks} reorderEnabled={reorderTasks} onComplete={completeAreaTask} onUncomplete={onUncompleteTask} onMove={onMoveTask} onOpenEdit={() => { setEditingTask(task); setPanel('edit') }} onDelete={onDeleteTask} />
+      return <TrackingTaskRow key={task.id} task={task} habit={habits.find((habit) => habit.id === task.habitId)} areaId={area.id} index={index} canMoveUp={groupIndex > 0} canMoveDown={groupIndex < group.length - 1} isNow={task.id === nowTaskId} canComplete={!isFuture} swipeEnabled={swipeTasks} reorderEnabled={reorderTasks} dragEnabled={dragReorder} onComplete={completeAreaTask} onUncomplete={onUncompleteTask} onMove={onMoveTask} onOpenEdit={() => { setEditingTask(task); setPanel('edit') }} onDelete={onDeleteTask} />
     })}{areaLogs.map((log) => <DirectLogRow key={log.id} log={log} habit={habits.find((habit) => habit.id === log.habitId)} date={selectedDate} canEdit={!isFuture} onLog={onLog} onToggle={onToggle} />)}{ghostHabits.map((habit) => <div className="habit-row ghost-row" key={habit.id}><button className="habit-check" type="button" disabled={isFuture} aria-label={`${habit.tracking === 'number' ? 'Enter value for' : 'Log'} ${habit.name}`} onClick={() => habit.tracking === 'number' ? setNumericGhost(habit) : void logAreaHabit(habit, true)}><Check size={14} /></button><div className="habit-row-main"><div className="habit-row-title">{habit.name}<span className="tag">HABIT</span></div>{numericGhost?.id === habit.id && <NumericLogSheet habit={habit} onSave={async (value, logNote) => { await logAreaHabit(habit, value, logNote); setNumericGhost(null) }} onCancel={() => setNumericGhost(null)} />}</div><button className="icon-button ghost-add" type="button" aria-label={`Plan ${habit.name}`} onClick={() => void onCreateTask(area.id, habit.name, selectedDate, habit)}><Plus size={18} /></button></div>)}</div>}
     {isEmpty && <p className="area-empty-message">Nothing scheduled for today.</p>}
     {skippedHabits.length > 0 && <div className="skipped-block"><div className="subsection-heading"><span>Skipped today</span><span>{skippedHabits.length}</span></div><div className="habit-list">{skippedHabits.map(({ skip, habit }) => <div className="skipped-row" key={skip.id}><span>{habit.name}</span><button className="btn btn-ghost btn-sm" type="button" onClick={() => void onRestoreSkip(skip)}>Add back</button></div>)}</div></div>}
@@ -552,13 +552,13 @@ function TaskNotePreview({ note }: { note: string }) {
   </div>
 }
 
-function TrackingTaskRow({ task, habit, areaId, index, isNow = false, canComplete = true, canMoveUp = false, canMoveDown = false, swipeEnabled = false, reorderEnabled = false, onComplete, onUncomplete, onMove, onOpenEdit, onDelete }: {
+function TrackingTaskRow({ task, habit, areaId, index, isNow = false, canComplete = true, canMoveUp = false, canMoveDown = false, swipeEnabled = false, reorderEnabled = false, dragEnabled = true, onComplete, onUncomplete, onMove, onOpenEdit, onDelete }: {
   task: TrackingTask; habit?: Habit; areaId: string; index: number; onComplete: (task: TrackingTask, value: true | number, note?: string) => Promise<void>
   isNow?: boolean
   canComplete?: boolean
   canMoveUp?: boolean; canMoveDown?: boolean
-  swipeEnabled?: boolean; reorderEnabled?: boolean
-  onUncomplete: (task: TrackingTask) => Promise<void>; onMove: (task: TrackingTask, areaId: string, position: number) => Promise<void>; onOpenEdit: () => void; onDelete: (task: TrackingTask) => void
+  swipeEnabled?: boolean; reorderEnabled?: boolean; dragEnabled?: boolean
+  onUncomplete: (task: TrackingTask) => Promise<void>; onMove: (task: TrackingTask, areaId: string, position: number) => Promise<void>; onOpenEdit: () => void; onDelete: (task: TrackingTask, deleteFuture?: boolean) => void
 }) {
   const datedHabit = habit ? habitOnDate(habit, task.date) : undefined
   const [editing, setEditing] = useState(false)
@@ -614,7 +614,7 @@ function TrackingTaskRow({ task, habit, areaId, index, isNow = false, canComplet
   } satisfies HabitLog : undefined
   const taskHasCustomName = habit && task.title.toLocaleLowerCase() !== habit.name.toLocaleLowerCase()
   const startPointerReorder = (event: ReactPointerEvent<HTMLElement>) => {
-    if (!reorderEnabled || event.pointerType !== 'touch' || event.button !== 0) return
+    if (!reorderEnabled || !dragEnabled || event.pointerType !== 'touch' || event.button !== 0) return
     event.preventDefault()
     pointerStartY.current = event.clientY
     const row = event.currentTarget.closest<HTMLElement>('.daily-task-row')
@@ -652,7 +652,7 @@ function TrackingTaskRow({ task, habit, areaId, index, isNow = false, canComplet
     if (suppressClickTimer.current) window.clearTimeout(suppressClickTimer.current)
     suppressClickTimer.current = window.setTimeout(() => { didPointerReorder.current = false; suppressClickTimer.current = null }, 0)
   }
-  return <article ref={rowRef} data-task-id={task.id} data-area-id={areaId} className={`daily-task-row ${task.completedAt ? 'is-complete' : ''} ${justCompleted ? 'just-completed' : ''} ${isNow ? 'is-now' : ''} ${actionsOpen ? 'actions-open' : ''} ${pointerDragging ? 'is-pointer-dragging' : ''} ${reorderEnabled ? 'is-draggable' : ''}`} draggable={reorderEnabled && !('ontouchstart' in window)} onClickCapture={(event) => { if (didPointerReorder.current) { didPointerReorder.current = false; if (suppressClickTimer.current) window.clearTimeout(suppressClickTimer.current); event.preventDefault(); event.stopPropagation() } }} onDragStart={(event) => { if (!reorderEnabled) { event.preventDefault(); return }; event.dataTransfer.setData('application/cadence-task', JSON.stringify(task)); event.dataTransfer.effectAllowed = 'move' }} onDragOver={(event) => { if (reorderEnabled) event.preventDefault() }} onDrop={(event) => { if (!reorderEnabled) return; event.preventDefault(); event.stopPropagation(); try { const moving = JSON.parse(event.dataTransfer.getData('application/cadence-task')) as TrackingTask; if (moving.date === task.date) void onMove(moving, areaId, index) } catch { return } }} onTouchStart={(event) => { if (swipeEnabled) touchX.current = event.changedTouches[0]?.clientX ?? null }} onTouchMove={(event) => { if (pointerDragging) event.stopPropagation() }} onTouchEnd={(event) => {
+  return <article ref={rowRef} data-task-id={task.id} data-area-id={areaId} className={`daily-task-row ${task.completedAt ? 'is-complete' : ''} ${justCompleted ? 'just-completed' : ''} ${isNow ? 'is-now' : ''} ${actionsOpen ? 'actions-open' : ''} ${pointerDragging ? 'is-pointer-dragging' : ''} ${reorderEnabled && dragEnabled ? 'is-draggable' : ''}`} draggable={reorderEnabled && dragEnabled && !('ontouchstart' in window)} onClickCapture={(event) => { if (didPointerReorder.current) { didPointerReorder.current = false; if (suppressClickTimer.current) window.clearTimeout(suppressClickTimer.current); event.preventDefault(); event.stopPropagation() } }} onDragStart={(event) => { if (!reorderEnabled || !dragEnabled) { event.preventDefault(); return }; event.dataTransfer.setData('application/cadence-task', JSON.stringify(task)); event.dataTransfer.effectAllowed = 'move' }} onDragOver={(event) => { if (reorderEnabled && dragEnabled) event.preventDefault() }} onDrop={(event) => { if (!reorderEnabled || !dragEnabled) return; event.preventDefault(); event.stopPropagation(); try { const moving = JSON.parse(event.dataTransfer.getData('application/cadence-task')) as TrackingTask; if (moving.date === task.date) void onMove(moving, areaId, index) } catch { return } }} onTouchStart={(event) => { if (swipeEnabled) touchX.current = event.changedTouches[0]?.clientX ?? null }} onTouchMove={(event) => { if (pointerDragging) event.stopPropagation() }} onTouchEnd={(event) => {
     if (didPointerReorder.current) { event.stopPropagation(); touchX.current = null; return }
     if (!swipeEnabled) return
     if (touchX.current === null) return
@@ -661,7 +661,7 @@ function TrackingTaskRow({ task, habit, areaId, index, isNow = false, canComplet
     else if (delta > 55) { if (actionsOpen) setActionsOpen(false); else toggle() }
     touchX.current = null
   }}>
-    {reorderEnabled && <button type="button" className="task-drag-handle" aria-label={`Move ${task.title}`} title="Hold to move" onPointerDown={startPointerReorder} onPointerMove={movePointerReorder} onPointerUp={finishPointerReorder} onPointerCancel={() => { if (holdTimer.current) window.clearTimeout(holdTimer.current); holdTimer.current = null; didPointerReorder.current = false; pointerStartY.current = null; rowRef.current?.style.removeProperty('transform'); setPointerDragging(false) }}><GripVertical size={15} /></button>}
+    {reorderEnabled && dragEnabled && <button type="button" className="task-drag-handle" aria-label={`Move ${task.title}`} title="Hold to move" onPointerDown={startPointerReorder} onPointerMove={movePointerReorder} onPointerUp={finishPointerReorder} onPointerCancel={() => { if (holdTimer.current) window.clearTimeout(holdTimer.current); holdTimer.current = null; didPointerReorder.current = false; pointerStartY.current = null; rowRef.current?.style.removeProperty('transform'); setPointerDragging(false) }}><GripVertical size={15} /></button>}
     <button type="button" className={`habit-check ${task.completedAt ? 'checked' : ''}`} aria-disabled={!canComplete} disabled={!canComplete} aria-label={`${!canComplete ? 'Planned' : task.completedAt ? 'Undo' : datedHabit?.tracking === 'number' ? 'Log' : 'Complete'} ${task.title}`} onClick={toggle}>{task.completedAt && <Check size={13} />}</button>
     {!canComplete && <span className="planned-tag">PLANNED</span>}
     <div className="daily-task-copy"><button type="button" className="daily-task-title" aria-label={`Edit ${task.title}`} onClick={() => { onOpenEdit(); setActionsOpen(false) }}><strong>{task.title}</strong>{isNow && task.time && <small>NOW · {task.time}</small>}{!isNow && task.time && <small>{task.time}</small>}{habit && taskHasCustomName && <small>{habit.name}</small>}</button>{task.note && <TaskNotePreview note={task.note} />}{datedHabit?.tracking === 'number' && task.completedAt && typeof task.value === 'number' && datedHabit.target && <small className={`daily-task-target-status ${habitTargetMet(datedHabit, task.value) ? 'is-on-target' : 'is-off-target'}`}>{habitTargetMet(datedHabit, task.value) ? 'On target' : datedHabit.target.kind === 'range' && task.value > datedHabit.target.max ? 'Above target' : 'Below target'}</small>}</div>
@@ -789,7 +789,7 @@ function DirectLogPanel({ areaId, habits, selectedDate, logs, onClose, onLog, on
 
 function TaskPanel({ areaId, areaName = 'This area', areas, allHabits, habits, selectedDate, dayBoundaryHour = 0, existingTask, onClose, onCreateTask, onUpdateTask, onDeleteTask, onCreateHabit }: {
   areaId: string; areaName?: string; areas: Area[]; allHabits: Habit[]; habits: Habit[]; selectedDate: string; dayBoundaryHour?: number; existingTask?: TrackingTask; onClose: () => void
-  onCreateTask: (areaId: string, title: string, date?: string, habit?: Habit, options?: TaskOptions) => Promise<void>; onUpdateTask?: (task: TrackingTask, patch: Partial<TrackingTask>) => Promise<void>; onDeleteTask?: (task: TrackingTask) => void; onCreateHabit: (habit: Habit) => Promise<Habit>
+  onCreateTask: (areaId: string, title: string, date?: string, habit?: Habit, options?: TaskOptions) => Promise<void>; onUpdateTask?: (task: TrackingTask, patch: Partial<TrackingTask>, applyFuture?: boolean) => Promise<void>; onDeleteTask?: (task: TrackingTask, deleteFuture?: boolean) => void; onCreateHabit: (habit: Habit) => Promise<Habit>
 }) {
   const [selected, setSelected] = useState(existingTask?.habitId ?? '')
   const [selectedArea, setSelectedArea] = useState(existingTask?.areaId ?? areaId)
@@ -802,6 +802,7 @@ function TaskPanel({ areaId, areaName = 'This area', areas, allHabits, habits, s
   const [creating, setCreating] = useState(false)
   const [showMore, setShowMore] = useState(Boolean(existingTask))
   const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [confirmSeriesScope, setConfirmSeriesScope] = useState<'stop_repeat' | 'delete' | null>(null)
   const areaHabits = (allHabits.length ? allHabits : habits).filter((habit) => habit.areaId === selectedArea)
   const selectedHabit = areaHabits.find((habit) => habit.id === selected)
   const hasChanges = () => {
@@ -824,12 +825,28 @@ function TaskPanel({ areaId, areaName = 'This area', areas, allHabits, habits, s
     if (!title.trim()) return
     const repeatRule = repeat === 'daily' ? { type: 'daily' as const } : repeat === 'weekdays' ? { type: 'weekdays' as const } : repeat === 'custom' ? { type: 'days' as const, days: repeatDays } : undefined
     if (existingTask && onUpdateTask) {
+      if (existingTask.repeatRule && !repeatRule) {
+        setConfirmSeriesScope('stop_repeat')
+        return
+      }
       await onUpdateTask(existingTask, { title: title.trim(), note: note.trim() || undefined, time: time || undefined, repeatRule, habitId: selected || undefined, areaId: selectedArea, date: taskDate })
       sheet.requestClose()
       return
     }
     await onCreateTask(selectedArea, title.trim(), taskDate, selectedHabit, { ...(time ? { time } : {}), ...(repeatRule ? { repeatRule } : {}), ...(note.trim() ? { note: note.trim() } : {}) })
     sheet.requestClose()
+  }
+  const applySeriesChoice = async (applyFuture: boolean) => {
+    if (!existingTask) return
+    if (confirmSeriesScope === 'delete' && onDeleteTask) {
+      onDeleteTask(existingTask, applyFuture)
+      sheet.requestClose()
+      return
+    }
+    if (confirmSeriesScope === 'stop_repeat' && onUpdateTask) {
+      await onUpdateTask(existingTask, { title: title.trim(), note: note.trim() || undefined, time: time || undefined, repeatRule: undefined, habitId: selected || undefined, areaId: selectedArea, date: taskDate }, applyFuture)
+      sheet.requestClose()
+    }
   }
   const dismiss = () => {
     if (hasChanges()) { setConfirmDiscard(true); return }
@@ -847,7 +864,7 @@ function TaskPanel({ areaId, areaName = 'This area', areas, allHabits, habits, s
         {repeat === 'custom' && <div className="repeat-days" role="group" aria-label="Repeat on days">{['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((day, index) => <button key={`${day}-${index}`} type="button" aria-pressed={repeatDays.includes(index)} onClick={() => setRepeatDays((days) => days.includes(index) ? days.filter((value) => value !== index) : [...days, index])}>{day}</button>)}</div>}
         <label className="field"><span>Note <small>optional</small></span><textarea className="textarea" rows={3} maxLength={TASK_NOTE_LIMIT} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Details to keep with this task. Start lines with - to make a list." /><small className="task-note-count">{note.length} / {TASK_NOTE_LIMIT}</small></label>
       </div>}
-      {confirmDiscard ? <div className="task-discard-bar" role="alert"><span>Discard changes?</span><div className="inline-confirm"><button className="btn btn-ghost btn-sm" type="button" onClick={() => setConfirmDiscard(false)}>KEEP EDITING</button><button className="btn btn-sm inline-confirm-danger" type="button" onClick={sheet.requestClose}>DISCARD</button></div></div> : <div className="task-sheet-actions"><button className="btn btn-primary btn-block" type="submit" disabled={!title.trim() || repeat === 'custom' && repeatDays.length === 0}>{existingTask ? 'SAVE CHANGES' : 'SAVE TASK'}</button>{!existingTask && <button className="btn btn-ghost" type="button" onClick={() => setCreating(true)}><Plus size={15} />CREATE A HABIT</button>}{existingTask && onDeleteTask && <button className="btn btn-ghost task-delete-action" type="button" onClick={() => onDeleteTask(existingTask)}>DELETE TASK</button>}</div>}
+      {confirmSeriesScope ? <div className="task-discard-bar" role="alert"><span>{confirmSeriesScope === 'delete' ? 'Delete repeating task?' : 'Stop repeating task?'}</span><div className="inline-confirm"><button className="btn btn-ghost btn-sm" type="button" onClick={() => void applySeriesChoice(false)}>THIS DAY ONLY</button><button className="btn btn-sm inline-confirm-danger" type="button" onClick={() => void applySeriesChoice(true)}>THIS &amp; FUTURE</button></div></div> : confirmDiscard ? <div className="task-discard-bar" role="alert"><span>Discard changes?</span><div className="inline-confirm"><button className="btn btn-ghost btn-sm" type="button" onClick={() => setConfirmDiscard(false)}>KEEP EDITING</button><button className="btn btn-sm inline-confirm-danger" type="button" onClick={sheet.requestClose}>DISCARD</button></div></div> : <div className="task-sheet-actions"><button className="btn btn-primary btn-block" type="submit" disabled={!title.trim() || repeat === 'custom' && repeatDays.length === 0}>{existingTask ? 'SAVE CHANGES' : 'SAVE TASK'}</button>{!existingTask && <button className="btn btn-ghost" type="button" onClick={() => setCreating(true)}><Plus size={15} />CREATE A HABIT</button>}{existingTask && onDeleteTask && <button className="btn btn-ghost task-delete-action" type="button" onClick={() => existingTask.repeatRule ? setConfirmSeriesScope('delete') : onDeleteTask(existingTask)}>DELETE TASK</button>}</div>}
     </form>}
     {creating && <HabitEditor areaId={selectedArea} position={areaHabits.length} startsOn={taskDate} onCancel={() => setCreating(false)} submitLabel="Create habit & task" onSave={async (habit) => { const saved = await onCreateHabit(habit); await onCreateTask(selectedArea, title.trim() || saved.name, taskDate, saved); sheet.requestClose() }} />}
   </section></div>, document.body)

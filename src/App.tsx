@@ -332,7 +332,8 @@ export default function App() {
       if (matches) dates.push(next)
     }
     const createdAt = Date.now()
-    const createdTasks = dates.map((taskDate) => ({ id: newId(), areaId, ...(habit ? { habitId: habit.id } : {}), date: taskDate, title: taskTitle, ...(options.time ? { time: options.time } : {}), ...(options.repeatRule ? { repeatRule: options.repeatRule } : {}), ...(options.note ? { note: options.note } : {}), createdAt }))
+    const seriesId = options.repeatRule ? newId() : undefined
+    const createdTasks = dates.map((taskDate) => ({ id: newId(), areaId, ...(habit ? { habitId: habit.id } : {}), date: taskDate, title: taskTitle, ...(options.time ? { time: options.time } : {}), ...(options.repeatRule ? { repeatRule: options.repeatRule, seriesId } : {}), ...(options.note ? { note: options.note } : {}), createdAt }))
     await Promise.all(createdTasks.map((task) => saveTask(task)))
     await refresh()
     offerUndo(dates.length > 1 ? `${taskTitle} planned for ${dates.length} days` : `${taskTitle} added`, { successMessage: `${taskTitle} removed`, run: async () => { await Promise.all(createdTasks.map((task) => deleteTask(task.id))); await refresh() } })
@@ -547,7 +548,43 @@ export default function App() {
       <header className={`topbar ${activeCondensedTitle ? 'is-condensed' : ''}`}><div className="mobile-brand"><CadenceMark />Cadence</div>{activeCondensedTitle && <span className="topbar-condensed-title">{activeCondensedTitle}</span>}<div className="topbar-actions">{import.meta.env.DEV && !new URLSearchParams(window.location.search).has('cadencePhonePreview') && <button className="btn btn-ghost btn-sm phone-preview-trigger" onClick={() => setPhonePreviewOpen(true)}><Smartphone size={16} />PHONE PREVIEW</button>}{sync.state.peers.length > 0 && <button type="button" className={`btn btn-ghost btn-sm topbar-sync-btn ${sync.busy ? 'is-syncing' : ''}`} disabled={sync.busy} aria-label="Sync with paired device" onClick={triggerQuickSync}><RefreshCw size={15} /><span>{sync.busy ? 'Syncing…' : 'Sync'}</span></button>}</div></header>
       <main className="page-content">
         {data.settings.demoMode && <div className="demo-banner" role="status"><div><strong>Sample workspace</strong><span>{confirmExitDemo ? 'Discard sample data and start a blank personal vault?' : 'Example records. Starting your own vault clears this sample workspace.'}</span></div>{confirmExitDemo ? <span className="inline-confirm"><button className="btn btn-ghost btn-sm" type="button" onClick={() => setConfirmExitDemo(false)}>Keep</button><button className="btn btn-sm inline-confirm-danger" type="button" onClick={() => { setConfirmExitDemo(false); void exitDemoMode().then(refresh) }}>Discard</button></span> : <button className="btn btn-ghost btn-sm" type="button" onClick={() => setConfirmExitDemo(true)}>Start my vault</button>}</div>}
-        <div className={`tab-panel ${page === 'today' ? 'is-active' : ''}`} hidden={page !== 'today'}><TodayPage data={data} selectedDate={selectedDate} setSelectedDate={setSelectedDate} view={data.settings.todayView} onViewChange={(todayView) => void updateSettings({ todayView })} onOpenSettings={() => switchPage('manage')} onCondensedTitle={setTodayTitle} onQuickSync={sync.state.peers.length > 0 ? triggerQuickSync : undefined} syncBusy={sync.busy} onLog={persistLog} onToggle={toggleCheck} onCreateHabit={createHabit} onCreateTask={createTask} onCompleteTask={completeTask} onUncompleteTask={uncompleteTask} onUpdateTask={async (task, patch) => { await saveTask({ ...task, ...patch, updatedAt: Date.now() }); await refresh(); offerUndo(`${task.title} updated`, { successMessage: `${task.title} change undone`, run: async () => { await saveTask(task); await refresh() } }) }} onMoveTask={moveTask} onRestoreSkip={restoreSkippedHabit} onDeleteTask={async (task) => { await deleteTask(task.id); await refresh(); offerUndo('Task deleted', { successMessage: 'Task restored', run: async () => { await saveTask(task); await refresh() } }) }} onSaveAreaNote={async (areaId, content) => { await saveAreaNote({ id: `${areaId}:${selectedDate}`, areaId, date: selectedDate, content }); await refresh() }} /></div>
+        <div className={`tab-panel ${page === 'today' ? 'is-active' : ''}`} hidden={page !== 'today'}><TodayPage data={data} selectedDate={selectedDate} setSelectedDate={setSelectedDate} view={data.settings.todayView} onViewChange={(todayView) => void updateSettings({ todayView })} onOpenSettings={() => switchPage('manage')} onCondensedTitle={setTodayTitle} onQuickSync={sync.state.peers.length > 0 ? triggerQuickSync : undefined} syncBusy={sync.busy} onLog={persistLog} onToggle={toggleCheck} onCreateHabit={createHabit} onCreateTask={createTask} onCompleteTask={completeTask} onUncompleteTask={uncompleteTask} onUpdateTask={async (task, patch, applyFuture = false) => {
+          const updatedAt = Date.now()
+          const matchesFuture = (item: TrackingTask) => {
+            if (item.id === task.id) return false
+            if (item.completedAt || item.date < task.date) return false
+            if (task.seriesId) return item.seriesId === task.seriesId
+            return Boolean(task.repeatRule && item.repeatRule?.type === task.repeatRule.type && item.areaId === task.areaId && item.title === task.title)
+          }
+          if (applyFuture && task.repeatRule && !patch.repeatRule) {
+            const futureCopies = data.tasks.filter(matchesFuture)
+            await saveTask({ ...task, ...patch, updatedAt })
+            await Promise.all(futureCopies.map((item) => deleteTask(item.id)))
+            await refresh()
+            offerUndo(`${task.title} stopped repeating`, { successMessage: `${task.title} series restored`, run: async () => { await saveTask(task); await Promise.all(futureCopies.map((item) => saveTask(item))); await refresh() } })
+            return
+          }
+          await saveTask({ ...task, ...patch, updatedAt })
+          await refresh()
+          offerUndo(`${task.title} updated`, { successMessage: `${task.title} change undone`, run: async () => { await saveTask(task); await refresh() } })
+        }} onMoveTask={moveTask} onRestoreSkip={restoreSkippedHabit} onDeleteTask={async (task, deleteFuture = false) => {
+          if (deleteFuture && task.repeatRule) {
+            const matchesFuture = (item: TrackingTask) => {
+              if (item.id === task.id) return true
+              if (item.completedAt || item.date < task.date) return false
+              if (task.seriesId) return item.seriesId === task.seriesId
+              return item.repeatRule?.type === task.repeatRule?.type && item.areaId === task.areaId && item.title === task.title
+            }
+            const removed = data.tasks.filter(matchesFuture)
+            await Promise.all(removed.map((item) => deleteTask(item.id)))
+            await refresh()
+            offerUndo(`${task.title} removed (${removed.length} days)`, { successMessage: 'Tasks restored', run: async () => { await Promise.all(removed.map((item) => saveTask(item))); await refresh() } })
+            return
+          }
+          await deleteTask(task.id)
+          await refresh()
+          offerUndo('Task deleted', { successMessage: 'Task restored', run: async () => { await saveTask(task); await refresh() } })
+        }} onSaveAreaNote={async (areaId, content) => { await saveAreaNote({ id: `${areaId}:${selectedDate}`, areaId, date: selectedDate, content }); await refresh() }} /></div>
         <div className={`tab-panel ${page === 'metrics' ? 'is-active' : ''}`} hidden={page !== 'metrics'}><MetricsPage areas={data.areas} habits={data.habits} logs={data.logs} tasks={data.tasks} dayBoundaryHour={data.settings.dayBoundaryHour} onCondensedTitle={setMetricsTitle} onViewDate={(date) => { setSelectedDate(date); switchPage('today') }} /></div>
         {tempoEnabled && <div className={`tab-panel ${page === 'tempo' ? 'is-active' : ''}`} hidden={page !== 'tempo'}><TempoPage key={tempoResetKey} data={data} onCondensedTitle={setTempoTitle} onApproveAction={applyTempoAction} /></div>}
         <div className={`tab-panel ${page === 'manage' ? 'is-active' : ''}`} hidden={page !== 'manage'}><ManagePage data={data} sync={sync} onRefresh={refresh} onAddArea={addArea} onSettings={updateSettings} onMessage={setMessage} onWipeData={wipeLocalData} onCondensedTitle={setManageTitle} onLockVault={() => { lockLiveVault(); setData(null); setError(LIVE_VAULT_LOCKED) }} appIconPreview={appIconAsset(appIconVariant(data.settings.theme, data.settings.accent, data.settings.stylePack ?? 'pixel-cream', window.matchMedia('(prefers-color-scheme: dark)').matches), 'png')} /></div>

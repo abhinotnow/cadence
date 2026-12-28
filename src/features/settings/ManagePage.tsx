@@ -8,7 +8,7 @@ import { applyVaultSnapshot, disableLiveVaultProtection, enableLiveVaultProtecti
 import type { PeerSyncController } from '../../data/usePeerSync'
 import { decryptVault, downloadVault, encryptVault } from '../../data/vault'
 import { shiftDate, todayKey } from '../../domain/dates'
-import { formatTarget, habitOnDate, isHabitScheduledOn, reviseHabit, weekStart } from '../../domain/habits'
+import { formatTarget, habitOnDate, isHabitActiveOn, isHabitScheduledOn, reviseHabit, weekStart } from '../../domain/habits'
 import { dateRange } from '../../domain/metrics'
 import { AREA_COLORS, reviseArea } from '../../domain/areas'
 import type { AccentColor, AppData, AppSettings, Area, AreaColor, Habit, HabitSchedule, VaultSnapshot } from '../../domain/types'
@@ -96,7 +96,7 @@ export function ManagePage({ data, sync, onRefresh, onAddArea, onSettings, onMes
   const areas = data.areas.filter((area) => showArchived || !area.archivedAt)
   const manageWeekStart = weekStart(todayKey(data.settings.dayBoundaryHour), 1)
   const habitSummary = (habit: Habit) => {
-    const dates = dateRange(manageWeekStart, shiftDate(manageWeekStart, 6)).filter((date) => date >= habit.startsOn && (!habit.archivedAt || date <= habit.archivedAt.slice(0, 10)))
+    const dates = dateRange(manageWeekStart, shiftDate(manageWeekStart, 6)).filter((date) => date >= habit.startsOn && isHabitActiveOn(habit, date))
     const schedule = habitOnDate(habit, todayKey(data.settings.dayBoundaryHour)).schedule
     const scheduled = schedule.type === 'weekly' ? schedule.count : dates.filter((date) => isHabitScheduledOn(habit, date)).length
     const doneDates = new Set([...data.logs.filter((log) => log.habitId === habit.id && dates.includes(log.date)).map((log) => log.date), ...data.tasks.filter((task) => task.habitId === habit.id && task.completedAt && dates.includes(task.date)).map((task) => task.date)])
