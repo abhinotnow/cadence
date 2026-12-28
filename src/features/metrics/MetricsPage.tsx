@@ -191,13 +191,13 @@ export function MetricsPage({ areas, habits, logs, tasks, dayBoundaryHour, onCon
             const periodConfig = configurationOnDate(habit, summary.end)
             const periodResult = summary.expected === null ? `${summary.loggedCount} days logged` : summary.consistency === null ? 'No scheduled days' : `${summary.loggedCount} / ${summary.expected} days`
             const periodNote = summary.expected === null ? (record ? formatDate(record.date, { month: 'short', day: 'numeric' }) : 'Unscheduled') : summary.consistency === null ? 'No denominator' : `${Math.round(summary.consistency * 100)}% of quota`
-            return <button key={habit.id} className={`metric-habit-row ${periodConfig.tracking === 'check' ? 'is-check' : ''}`} onClick={() => showHabit(habit.id)}><span className="metric-habit-name">{habit.name}<small>{periodConfig.tracking === 'number' ? periodConfig.unit || 'Numeric habit' : periodConfig.schedule.type === 'weekly' ? `${periodConfig.schedule.count}× each week` : periodConfig.schedule.type === 'none' ? 'No schedule' : 'Check-in'}</small></span><span className="metric-habit-stat">{latest}<small>{record ? formatDate(record.date, { month: 'short', day: 'numeric' }) : 'No entry in this period'}</small></span><span className="metric-habit-stat">{periodResult}<small>{periodNote}</small></span><ChevronRight size={16} /></button>
+            return <button key={habit.id} className={`metric-habit-row ${periodConfig.tracking === 'check' ? 'is-check' : ''}`} onClick={() => showHabit(habit.id)}><span className="metric-habit-name">{habit.name}<small>{habit.archivedAt ? `Archived since ${habit.archivedAt.slice(0, 10)}` : periodConfig.tracking === 'number' ? periodConfig.unit || 'Numeric habit' : periodConfig.schedule.type === 'weekly' ? `${periodConfig.schedule.count}× each week` : periodConfig.schedule.type === 'none' ? 'No schedule' : 'Check-in'}</small></span><span className="metric-habit-stat">{latest}<small>{record ? formatDate(record.date, { month: 'short', day: 'numeric' }) : 'No entry in this period'}</small></span><span className="metric-habit-stat">{periodResult}<small>{periodNote}</small></span><ChevronRight size={16} /></button>
           })}</div></div> : <div className="empty-state"><CadenceMark /><h2>No habits in {activeArea?.name}</h2><p>Add a habit in Settings to create a history for this area.</p></div>}
         </> : <>
           <button className="metrics-back-button" onClick={() => { setHabitId(null); setSelectedDate(null) }}><ChevronLeft size={16} />All {activeArea?.name} habits</button>
           {selectedSummary && <div className="habit-metric-detail">
             <section className="metric-card metric-detail-summary">
-              <div className="metric-card-head"><h2>{activeHabit.name}</h2><span>{periodLabels[period]} · {formatDate(selectedSummary.start, { month: 'short', day: 'numeric' })}–{formatDate(selectedSummary.end, { month: 'short', day: 'numeric' })}</span></div>
+              <div className="metric-card-head"><h2>{activeHabit.name}</h2><span>{activeHabit.archivedAt ? `Archived since ${formatDate(activeHabit.archivedAt.slice(0, 10), { month: 'short', day: 'numeric', year: 'numeric' })} · ` : ''}{periodLabels[period]} · {formatDate(selectedSummary.start, { month: 'short', day: 'numeric' })}–{formatDate(selectedSummary.end, { month: 'short', day: 'numeric' })}</span></div>
               <div className="metric-card-body">
                 <p className="metric-card-subtitle">{selectedConfig?.tracking === 'number' ? selectedConfig.unit || 'Numeric log' : selectedConfig?.schedule.type === 'weekly' ? `${selectedConfig.schedule.count} logs per week` : selectedConfig?.schedule.type === 'none' ? 'Recorded log history' : 'Done / not done'}</p>
                 <div className="metric-detail-facts">
@@ -252,6 +252,19 @@ export function MetricsPage({ areas, habits, logs, tasks, dayBoundaryHour, onCon
                 {selectedRecords.length ? <div className="history-list">{selectedRecords.slice(0, 12).map((record) => <button key={record.id} className="history-row" onClick={() => setSelectedDate(record.date)}><time>{formatDate(record.date, { weekday: 'short', month: 'short', day: 'numeric' })}</time><strong>{valueLabelOnDate(activeHabit, record.date, record.value)}</strong><span>{record.note || record.taskTitle || ''}</span></button>)}</div> : <p className="empty-inline">No logs for this period yet.</p>}
               </div>
             </section>
+            {((activeHabit.configurationHistory?.length ?? 0) > 1 || (activeHabit.inactivePeriods?.length ?? 0) > 0 || activeHabit.archivedAt) && <section className="metric-card metric-history">
+              <div className="metric-card-head"><h3>Lifecycle &amp; changes</h3><span>Past days keep their rules</span></div>
+              <div className="metric-card-body">
+                <div className="history-list">
+                  {activeHabit.inactivePeriods?.map((gap, idx) => <div className="history-row" key={`gap-${idx}`}><time>{formatDate(gap.from, { month: 'short', day: 'numeric', year: 'numeric' })}</time><strong>{gap.through ? 'Paused' : 'Archived'}</strong><span>{gap.through ? `through ${formatDate(gap.through, { month: 'short', day: 'numeric', year: 'numeric' })}` : 'Currently retired from Today'}</span></div>)}
+                  {[...(activeHabit.configurationHistory ?? [])].sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom)).map((cfg, idx) => {
+                    const sched = cfg.schedule.type === 'daily' ? 'Daily' : cfg.schedule.type === 'weekly' ? `${cfg.schedule.count}×/week` : cfg.schedule.type === 'none' ? 'Unscheduled' : `Days (${cfg.schedule.days.map((d) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(', ')})`
+                    const tgt = cfg.tracking === 'number' && cfg.target ? (cfg.target.kind === 'range' ? `${cfg.target.min}–${cfg.target.max} ${cfg.unit}` : `min ${cfg.target.min} ${cfg.unit}`) : cfg.tracking === 'number' ? (cfg.unit || 'numeric') : 'check-in'
+                    return <div className="history-row" key={`cfg-${cfg.effectiveFrom}-${idx}`}><time>From {formatDate(cfg.effectiveFrom, { month: 'short', day: 'numeric', year: 'numeric' })}</time><strong>{sched}</strong><span>{tgt}</span></div>
+                  })}
+                </div>
+              </div>
+            </section>}
           </div>}
           {chartExpanded && selectedSummary && createPortal(<div className="task-sheet-backdrop metric-chart-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setChartExpanded(false) }}>
             <section className="metric-chart-modal" role="dialog" aria-modal="true" aria-label={`${activeHabit.name} expanded chart`}>

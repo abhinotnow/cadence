@@ -52,6 +52,7 @@ export function ManagePage({ data, sync, onRefresh, onAddArea, onSettings, onMes
   const [touchAreaDragging, setTouchAreaDragging] = useState(false)
   const [collapsedAreas, setCollapsedAreas] = useState<Record<string, boolean>>({})
   const [confirmArchiveId, setConfirmArchiveId] = useState<string | null>(null)
+  const [confirmArchiveHabitId, setConfirmArchiveHabitId] = useState<string | null>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const sectionTitles: Record<SettingsSection, string> = {
     areas: 'AREAS & HABITS',
@@ -359,8 +360,11 @@ export function ManagePage({ data, sync, onRefresh, onAddArea, onSettings, onMes
                     {data.habits.filter((habit) => habit.areaId === area.id && (showArchived || !habit.archivedAt)).map((habit) => (
                       <SwipeReveal
                         key={habit.id}
-                        action={habit.archivedAt ? 'Restore' : 'Remove'}
-                        onAction={() => void updateHabit({ ...habit, archivedAt: habit.archivedAt ? undefined : todayKey(data.settings.dayBoundaryHour) })}
+                        action={habit.archivedAt ? 'Restore' : 'Archive'}
+                        onAction={() => {
+                          if (habit.archivedAt) void updateHabit({ ...habit, archivedAt: undefined })
+                          else setConfirmArchiveHabitId(habit.id)
+                        }}
                       >
                         <div className={`manage-habit-item ${habit.archivedAt ? 'is-archived' : ''}`}>
                           {editingHabit === habit.id ? (
@@ -372,19 +376,29 @@ export function ManagePage({ data, sync, onRefresh, onAddArea, onSettings, onMes
                                 <span>
                                   {habit.tracking === 'check' ? 'Done / not done' : `${habit.unit}${formatTarget(habit) ? ` · ${formatTarget(habit)}` : ''}`}
                                   <small>{scheduleLabel(habit.schedule)}</small>
-                                  <small>{habitSummary(habit)}</small>
+                                  <small>{habit.archivedAt ? `Archived since ${habit.archivedAt.slice(0, 10)}` : habitSummary(habit)}</small>
                                 </span>
                                 {habit.note && <small>{habit.note}</small>}
                               </div>
                               <button className="btn btn-ghost btn-xs" onClick={() => setEditingHabit(habit.id)}>Edit</button>
-                              <button
-                                className="btn btn-ghost btn-sm manage-habit-action"
-                                aria-label={habit.archivedAt ? `Restore ${habit.name}` : `Remove ${habit.name} from daily tracking; keep its history`}
-                                title={habit.archivedAt ? 'Restore habit' : 'Remove from daily tracking; past logs stay in your history'}
-                                onClick={() => void updateHabit({ ...habit, archivedAt: habit.archivedAt ? undefined : todayKey(data.settings.dayBoundaryHour) })}
-                              >
-                                {habit.archivedAt ? 'Restore' : 'Remove'}
-                              </button>
+                              {confirmArchiveHabitId === habit.id ? (
+                                <span className="inline-confirm">
+                                  <button className="btn btn-ghost btn-xs" type="button" onClick={() => setConfirmArchiveHabitId(null)}>Cancel</button>
+                                  <button className="btn btn-xs inline-confirm-danger" type="button" onClick={() => { setConfirmArchiveHabitId(null); void updateHabit({ ...habit, archivedAt: todayKey(data.settings.dayBoundaryHour) }) }}>Archive</button>
+                                </span>
+                              ) : (
+                                <button
+                                  className="btn btn-ghost btn-sm manage-habit-action"
+                                  aria-label={habit.archivedAt ? `Restore ${habit.name}` : `Archive ${habit.name}; keep its history`}
+                                  title={habit.archivedAt ? 'Restore habit to active tracking' : 'Archive from daily tracking; past logs stay in Metrics'}
+                                  onClick={() => {
+                                    if (habit.archivedAt) void updateHabit({ ...habit, archivedAt: undefined })
+                                    else setConfirmArchiveHabitId(habit.id)
+                                  }}
+                                >
+                                  {habit.archivedAt ? 'Restore' : 'Archive'}
+                                </button>
+                              )}
                             </>
                           )}
                         </div>
