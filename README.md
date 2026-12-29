@@ -21,7 +21,9 @@
 
 ## Why I built this
 
-This started as a small local-first habit tracker because existing apps either missed features I wanted or locked the basics behind subscriptions. Later it branched into **Tempo**, inspired by ChatGPT's integration with Hevy — an app I use every day. Most apps slap AI on top and make the core product noisier; Hevy showed me AI can be a quiet, optional layer over a product that already stands on its own.
+This is Cadence — a small local-first habit tracker to help you find a rhythm in your life. It started because I was annoyed with existing habit trackers: either they were missing features I actually wanted, or they locked the basic useful stuff behind subscriptions. I just wanted something clean, minimal, ridiculously easy to maintain, with no subscriptions, where I actually own and control my data.
+
+Later it branched into **Tempo**, inspired by ChatGPT's integration with Hevy — an app I love and use every single day. Right now it feels like every app has AI slapped onto it as something revolutionary, and when you look under the hood it just replaces the stuff that already worked and makes the app noisier. Hevy showed me the opposite: AI can be a small, optional, genuinely useful layer on top of a product that already stands on its own.
 
 Building Tempo pulled me into four real engineering problems:
 
@@ -34,7 +36,9 @@ Building Tempo pulled me into four real engineering problems:
 
 ## What you can try live
 
-Open the **[Live App](https://cadence-sigma-plum.vercel.app/)**, choose **Sample workspace**, enable **Tempo AI** during onboarding (or in **Settings → Tempo AI**), and open **`Tempo` → `LAB`** *(free Render container may take ~30–50s to wake on first hit; pause strict ad-blockers if cross-origin `onrender.com` requests are blocked)*:
+Open the **[Live App](https://cadence-sigma-plum.vercel.app/)**, pick **Sample workspace**, turn on **Tempo AI** during onboarding (or in **Settings → Tempo AI**), and open **`Tempo` → `LAB`**:
+
+> Free Render hosting can take ~30–50s to wake on the first request. If you run a strict ad-blocker, pause it on the app tab if cross-origin `onrender.com` calls get blocked.
 
 - **Privacy Gate (`PRIVACY` — zero LLM calls):** Enter names, places, emails, phone numbers, API keys, or prompt-injection tags like `</user_data>` to inspect regex vs. Presidio NER redaction and prompt framing live — including preset **all-lowercase** and **Japanese kanji** edge cases that expose real English-NER misses.
 - **Hybrid Retrieval (`RETRIEVAL` — zero LLM calls):** Query the 50-memory benchmark vault (or **`MINE`** for your own memories) and compare **Snowball BM25**, **local ONNX dense**, and **fused RRF** rankings side by side.
@@ -97,10 +101,10 @@ flowchart LR
 
 Four core design choices behind the pipeline:
 
-- **Layered privacy gate:** Regex strips structured secrets, emails, URLs, and phones at ~0 ms; local Presidio NER catches unstructured names/places on-box; `<user_data>` framing with tag escaping traps prompt injections as data.
-- **Adaptive memory & deterministic reflection:** Browser-owned memories separate short-term constraints from long-term preferences (`superseded` chains, auto-expiry, per-memory share toggle). Before calling the LLM, Python computes schedule-aware completion rates and approve/reject history so the model plans around verified numbers instead of doing math.
-- **Guarded batch tool calling:** All tracker changes flow through one provider-independent `propose_actions` tool (plus `save_memory`), validated deterministically in Python (dates, weekday integers `0=Sun..6=Sat`, collisions, same-turn area references), and gated behind **Approve / Modify / Reject** cards.
-- **Cadence Core (standalone planner):** Check-in and numeric habits with non-destructive **Archive / Restore** and versioned schedule/target history (`configurationHistory`), **List / Cards / Deck** views, optional **AES-256-GCM** passphrase lock (encrypting habits *and* Tempo's local memories/chats), and encrypted chunked P2P sync with no account.
+- **Layered privacy gate:** Regex strips secrets, emails, URLs, and phones at ~0 ms; local Presidio NER catches names and places on-box; `<user_data>` framing with tag escaping traps prompt injections as data.
+- **Adaptive memory & deterministic reflection:** Memories live in your browser with auto-expiry, `superseded` update chains, and per-memory share toggles. Before calling the LLM, Python computes schedule-aware completion rates and approve/reject history so the model reasons over verified numbers instead of doing math.
+- **Guarded batch tool calling:** Edits flow through one `propose_actions` tool (plus `save_memory`), get checked deterministically in Python for valid dates, weekday ints (`0=Sun..6=Sat`), collisions, and same-turn area references, and wait for explicit **Approve / Modify / Reject**.
+- **Cadence Core underneath:** A full offline planner — check-in and numeric habits with non-destructive **Archive / Restore** and versioned goal history, **List / Cards / Deck** views, optional **AES-256-GCM** passphrase encryption (covering both habits and Tempo's local data), and encrypted peer-to-peer sync with no account.
 
 ---
 
