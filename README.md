@@ -13,6 +13,13 @@
   <img src="https://github.com/abhinotnow/cadence/actions/workflows/ci.yml/badge.svg" alt="CI" />
 </p>
 
+**Cadence** is an offline-first, client-encrypted habit tracker (**Cadence Core**) paired with an optional, stateless AI planning assistant (**Tempo**). Every AI feature is strictly opt-in — turn it off and the app makes zero backend calls.
+
+- **Privacy-first AI boundary:** Stateless FastAPI backend (no server DB, no PII at rest) with layered regex + local Presidio NER redaction and `<user_data>` prompt-injection framing.
+- **Hybrid local retrieval:** Eligibility pre-filtering + Snowball-stemmed Okapi BM25 + local FastEmbed ONNX embeddings fused via RRF (`93.0%` Recall@5, `89.8%` token reduction, `17.1 ms` p50 with a SHA-256-keyed LRU cache).
+- **Guarded tool calling:** Provider-independent batch tool schema (`propose_actions`) verified by deterministic Python checks and explicit user **Approve / Modify / Reject** controls.
+- **Live zero-LLM inspection Lab:** Try breaking the real privacy gate and hybrid retriever directly in the browser — no account or API key required.
+
 ---
 
 ## Why I built this
@@ -21,13 +28,13 @@ This is Cadence — a small local-first habit tracker to help you find a rhythm 
 
 Later, it branched off into **Tempo**. The inspiration was ChatGPT's integration with Hevy — an app I love and use every single day. Right now it feels like every app has AI slapped onto it as something revolutionary, and when you look under the hood it just replaces the stuff that already worked and makes the app noisier. That Hevy integration showed me the opposite: AI can be a small, optional, genuinely useful layer on top of a product that already stands on its own.
 
-So that's what I tried to build here. Working on Tempo pulled me into a bunch of problems I hadn't really touched before: keeping user data private around LLMs, context engineering, personalized RAG and adaptive memory, tool calling, and figuring out how to evaluate any of it honestly instead of trusting a single synthetic "100%".
+So that's what I tried to build here. Working on Tempo pulled me into a bunch of problems I hadn't really touched before: keeping user data private around LLMs, context engineering, personalized RAG and adaptive memory, reliable tool calling across picky providers, and figuring out how to evaluate any of it honestly instead of trusting a single synthetic "100%".
 
 ---
 
 ## How it fits together
 
-Cadence Core works 100% offline with zero backend. Tempo lives completely outside it as a stateless FastAPI service (no server-side DB, no PII stored at rest). The browser owns everything and only sends what you opt to share. Nothing edits your tracker until you explicitly approve it.
+Cadence Core runs 100% offline in IndexedDB with zero backend. Tempo is disabled by default — if you never enable it during onboarding or in **Settings → Tempo AI**, the frontend stays completely decoupled from the backend and makes zero network requests. When enabled, Tempo runs as a stateless FastAPI service: the browser owns all state, sends only memories marked shareable, and nothing mutates your tracker until you explicitly approve it.
 
 ```mermaid
 flowchart LR
@@ -50,19 +57,47 @@ flowchart LR
     UI --> OptIn --> Gate --> Pre --> Ret --> LLM --> Val --> HITL --> UI
 ```
 
-### How Tempo remembers and adapts
+---
 
-- **Adaptive personal memory (in your browser):** Memories aren't just dumped into a forever-list. They separate short-term constraints (e.g., an injury this week) from long-term preferences, gate low-confidence saves, avoid duplicates, link updates (`superseded`) when goals change, expire automatically, and let you toggle sharing per memory in the **MEMORY** tab.
-- **Deterministic reflection:** Before calling the LLM, the backend computes your completion rates, missed time windows, and past approve/reject feedback strictly in Python code. That compact summary gets fed into context so Tempo can plan around how your week has *actually* been going instead of asking an LLM to do math.
+## Under the hood: core engineering
+
+### 1. Privacy gate & prompt-injection boundary
+Sending raw personal notes straight to a third-party LLM is easy; keeping sensitive data out of prompts without breaking normal conversation is harder. Every incoming message and shared memory passes through three local layers before an LLM ever sees it:
+- **Deterministic regex pass:** Strips structured secrets (API keys, tokens), emails, URLs, and phone numbers at near-zero latency.
+- **Local NER pass (Microsoft Presidio + spaCy):** Catches unstructured entities like people's names and locations on-box so raw PII isn't sent to an external API to be redacted.
+- **Untrusted input framing:** User turns and retrieved memories are wrapped in `<user_data>` tags with tag-escaping so injected instructions like `</user_data> ignore previous rules` stay trapped as data, not system instructions.
+
+### 2. Hybrid retrieval, adaptive memory & deterministic reflection
+Dumping a user's full history into every prompt wastes tokens and leaks outdated constraints (like an injury from two months ago). Instead, Tempo treats memory as a small, structured retrieval problem:
+- **Adaptive local memory (stored in your browser):** Separates short-term constraints from long-term preferences, gates low-confidence saves, deduplicates entries, links updates via `superseded` chains when goals change, expires time-bound memories automatically, and lets you toggle sharing per memory in the **MEMORY** tab.
+- **Pre-filter before scoring:** Expired, superseded, and device-only memories are removed deterministically *before* ranking — never left as a hopeful instruction in the system prompt.
+- **Snowball BM25 + Local ONNX + RRF:** Combines Snowball-stemmed Okapi BM25 (exact and morphological matches like *"running"* ↔ *"run"*) with local FastEmbed ONNX embeddings (`BAAI/bge-small-en-v1.5`, for paraphrases like *"wind down before sleep"* ↔ *"bedtime rule"*), fused via Reciprocal Rank Fusion. Embeddings are cached in a bounded LRU keyed by **SHA-256 hashes** instead of raw text so user memory strings aren't even retained as cache keys in server RAM — cutting median retrieval latency from `124.9 ms` to **`17.1 ms` (~7.3× faster)**.
+- **Deterministic reflection:** Before calling the LLM, Python computes schedule-aware completion rates (accounting for daily, specific-weekday, and weekly targets), missed time windows, and past approve/reject feedback. The LLM receives a compact, verified behavioral summary instead of being asked to do math over raw logs.
+
+### 3. Reliable tool calling & human-in-the-loop guardrails
+LLMs frequently hallucinate dates, invent non-existent IDs, or emit `"Mon"` instead of weekday integers. Rather than letting the model write directly to state:
+- **Batch tool calling:** All tracker changes go through a single provider-independent `propose_actions` tool (plus `save_memory`), normalized to work cleanly across OpenAI-compatible providers (Groq, Gemini, etc.).
+- **Deterministic Python validation:** Every proposed action is checked for valid dates, weekday integers (`0=Sun..6=Sat`), duplicate collisions, and cross-action dependencies (e.g., creating a new area and adding habits to it in the same turn). Invalid items are flagged/blocked before reaching the UI.
+- **Explicit user control:** Every valid proposal renders as a card with **Approve**, **Modify**, or **Reject** — Tempo can suggest a plan, but it never silently edits your schedule.
+
+### 4. Local-first product & client-side security (Cadence Core)
+Tempo sits on top of a full standalone planner, not a barebones chat box:
+- **Non-destructive habit lifecycle:** Habits support check-in or numeric targets, daily/weekday/weekly schedules, skip days, and clean **Archive / Restore** (`inactivePeriods`). Editing a habit's schedule or target versions it in `configurationHistory` from today forward so past metrics stay historically accurate.
+- **Client-side encryption & P2P sync:** Optional **AES-256-GCM** passphrase lock encrypts the entire local vault — including Tempo's memories and chat threads — plus encrypted JSON backups and chunked peer-to-peer sync between devices with no account or central database.
+- **Day views & repeating tasks:** Switch between **List**, **Cards**, and **Deck** views, reorder tasks, and manage standalone or repeating tasks with *this day only* vs. *this & future* controls.
 
 ---
 
 ## Try the Lab (no API key needed)
 
-If you want to poke at the system yourself and try to break it, enable **Tempo AI** during onboarding (or in **Settings → Tempo AI**) and go to **`Tempo` → `LAB`**. It runs straight against the real backend privacy and retrieval pipeline with zero LLM calls:
+If you want to inspect the system yourself and try to break it — **30-second path:**
+1. Open the **[live app](https://cadence-sigma-plum.vercel.app/)**, choose **Sample workspace**, and toggle **Tempo AI** on during onboarding (or later in **Settings → Tempo AI**).
+2. Open **`Tempo` → `LAB`**. It runs straight against the real FastAPI privacy and retrieval pipeline with zero LLM calls:
+   - **Privacy Gate (`PRIVACY`):** Type any sentence with names, places, emails, phone numbers, or prompt-injection tags like `</user_data>` to see what gets caught by regex vs. Presidio NER and how untrusted input gets escaped. Includes preset edge cases — **all-lowercase names/cities** and **Japanese kanji** — so you can see firsthand where an English NER model slips instead of taking my claims at face value.
+   - **Hybrid Retrieval (`RETRIEVAL`):** Query the 50-memory benchmark vault (or switch to **`MINE`** to test your own saved memories) and compare **BM25**, **dense semantic**, and **fused RRF** rankings side by side.
+3. *(Optional)* Switch to **`CHAT`** to test live multi-action proposals and Approve / Modify / Reject cards.
 
-- **Privacy Gate (`PRIVACY`):** Type any sentence with names, places, emails, phone numbers, or prompt-injection tags like `</user_data>` to see what gets caught by regex, what gets caught by NER, and how untrusted input gets escaped. It also includes preset edge cases — like all-lowercase names/cities and Japanese kanji — so you can see firsthand where an English NER model slips instead of taking my claims at face value.
-- **Hybrid Retrieval (`RETRIEVAL`):** Search the 50-memory benchmark vault (or switch to **`MINE`** to test your own saved memories) and inspect **BM25**, **dense semantic**, and **fused RRF** rankings side by side.
+> **Heads up on free-tier hosting:** The backend runs on a Render free container, so the first request after idle takes ~30–50s to wake up. Some strict browser ad-blockers also flag cross-origin `*.vercel.app` → `*.onrender.com` requests (`ERR_BLOCKED_BY_CLIENT`); pausing the blocker on the app tab fixes it immediately.
 
 ## Screenshots
 
@@ -78,11 +113,12 @@ If you want to poke at the system yourself and try to break it, enable **Tempo A
 
 ## A few tradeoffs (and bugs I hit)
 
-- **Local embeddings instead of an API:** I didn't want to send private user memories to a third-party embedding service just to rank them, or pay a network round-trip on every turn. Running a small local ONNX model with a bounded cache (keyed by SHA-256 hashes instead of raw text) keeps embeddings on-box and cut median retrieval latency from `124.9 ms` down to **`17.1 ms` (~7.3× faster)** on repeated memories.
-- **Presidio over a heavier multilingual PII model:** An English-only NER model misses non-English names and struggles with lowercase text. I tried a multilingual zero-shot model (`GLiNER`) to close that gap — it caught more edge cases, but ran ~29× slower on CPU, used ~3× the memory, and introduced false positives on normal habit text. I kept Presidio (`0/10` false positives) and documented the gaps honestly in the Lab.
-- **Unrelated memories tying in ranking:** When combining keyword search and semantic search by rank, an early bug let zero-score keyword non-matches enter the ranking pool. That caused completely unrelated memories to tie with real semantic matches. Filtering out non-matches before fusing ranks fixed it immediately.
-- **Moving off forced JSON mode (and single-tool-call limits):** Early on, forcing the LLM to return one giant strict JSON blob made casual conversation stiff and brittle. Switching to native tool calling fixed the flow, but testing revealed our default model only returned one action per turn even when asked for four. Wrapping actions into a single batch tool (`propose_actions`) solved it across any OpenAI-compatible model, while deterministic checks and user approval still guard every change.
-- **Pre-filtering before ranking:** When I dropped the eligibility filter in testing (expired, superseded, and private memories), stale leaks jumped straight to `100.0%`. Safety checks have to run *before* scoring, not as a hopeful instruction in the prompt.
+- **Local embeddings instead of an API:** I didn't want to send private user memories to a third-party embedding service just to rank them, or pay a network round-trip on every turn. Running a small local ONNX model with a SHA-256-keyed LRU cache keeps embeddings on-box and cut median retrieval latency from `124.9 ms` down to **`17.1 ms` (~7.3× faster)** on repeated memories.
+- **Presidio over a heavier multilingual PII model:** An English-only NER model misses non-English names and struggles with lowercase text. I benchmarked a multilingual zero-shot model (`GLiNER`) to close that gap — it caught more edge cases, but ran ~29× slower on CPU (`1,801.8 ms` vs. `62.6 ms`), used ~3× the memory, and introduced false positives on normal habit text. I kept Presidio (`0/10` false positives) and documented the gaps honestly in the Lab.
+- **Unrelated memories tying in ranking:** When combining keyword search and semantic search by rank, an early bug let zero-score keyword non-matches enter the ranking pool, causing unrelated memories to tie with real semantic matches. Filtering out non-matches before fusing ranks fixed it immediately.
+- **Cross-provider tool calling quirks:** Early on, forcing the LLM to return one giant JSON blob made casual conversation stiff and brittle. Switching to native tool calling fixed the flow, but live testing surfaced real provider quirks: Groq ignored `parallel_tool_calls: true` (emitting at most 1 action per turn) and hit free-tier 8K TPM limits with large schemas; Gemini rejected Pydantic's metadata `"title"` strings and JSON Schema `const` keywords. Consolidating into a single normalized batch tool (`propose_actions`) solved both across OpenAI-compatible providers.
+- **Pre-filtering before ranking:** Dropping the eligibility filter in testing (expired, superseded, and private memories) pushed stale leaks straight to `100.0%`. Safety checks have to run *before* scoring, not as a prompt instruction.
+- **Fitting ML inference into 512 MB Docker:** Pre-baking FastEmbed ONNX, `tiktoken`, and spaCy into a non-root Docker image exceeded free-tier RAM with `en_core_web_lg`, so the production image defaults to `en_core_web_sm` while local dev and CI run `en_core_web_lg` (configurable via `SPACY_MODEL`).
 
 ---
 
@@ -119,14 +155,6 @@ On paraphrased/synonym queries (`n = 10`), adding local ONNX embeddings jumped `
 
 ---
 
-## What Cadence Core does
-
-- Check-in or numeric habits with optional targets, schedules, and skip days.
-- Standalone or habit-linked tasks in **List**, **Cards**, or **Deck** view.
-- History and consistency breakdowns in **Metrics**.
-- Optional **AES-256-GCM** passphrase lock (encrypts Tempo's local memories and chats too).
-- Encrypted backups and peer-to-peer sync between devices. No account needed.
-
 ## Run locally
 
 Frontend:
@@ -142,7 +170,7 @@ cp backend/.env.example backend/.env   # add TEMPO_LLM_API_KEY
 uv --directory backend run uvicorn app.main:app --reload --port 8000
 ```
 
-Tests, build & evals:
+Tests, build & evals (`69` passing `pytest` tests + TypeScript/Vite build):
 ```sh
 uv --directory backend run --extra dev pytest
 npm run build
@@ -157,8 +185,8 @@ uv --directory backend run python -m app.eval.run_benchmark
 
 ## Stack
 
-- **Frontend:** React 19, TypeScript, Vite, IndexedDB, Tailwind CSS, daisyUI, `react-markdown`.
-- **Backend:** Python 3.13, FastAPI, Pydantic, `uv`, `snowballstemmer`, `tiktoken`, FastEmbed (ONNX), Microsoft Presidio + spaCy (`en_core_web_lg`), OpenAI-compatible tool calling (Groq default), Docker, GitHub Actions CI.
+- **Frontend:** React 19, TypeScript, Vite, IndexedDB, Web Crypto (`AES-256-GCM`), Tailwind CSS, daisyUI, `react-markdown`.
+- **Backend:** Python 3.13, FastAPI, Pydantic, `uv`, `snowballstemmer`, `tiktoken`, FastEmbed (ONNX), Microsoft Presidio + spaCy (`en_core_web_lg` local/CI; `en_core_web_sm` in 512 MB Docker), OpenAI-compatible tool calling (Gemini / Groq), IP-aware rate limiting, Docker, GitHub Actions CI.
 
 ## Notes & references
 
